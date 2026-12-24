@@ -124,7 +124,7 @@ static bool fill(race_t *r, const js_t *j) {
             if ((out >= 0) != pass || r->nresult == MAX_CARS) continue;
             result_t *x = &r->result[r->nresult++];
             str(j, get(j, i, "c"), x->c, sizeof x->c); str(j, get(j, i, "n"), x->n, sizeof x->n);
-            x->p = num(j, get(j, i, "p"), 0); x->gap_ms = num(j, get(j, i, "gap_ms"), -1); x->down = num(j, get(j, i, "down"), 0); x->out = out;
+            x->p = num(j, get(j, i, "p"), 0); x->grid = num(j, get(j, i, "g"), 0); x->gap_ms = num(j, get(j, i, "gap_ms"), -1); x->down = num(j, get(j, i, "down"), 0); x->out = out;
             if (!pass) r->nfinish++;
         }
     }

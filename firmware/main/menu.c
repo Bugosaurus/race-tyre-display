@@ -39,6 +39,7 @@ static int s_n;
 static const race_t *R;
 static const season_t *Y;
 static int s_page, s_race;
+static int s_setup;  // first start: 0, or the step 1 to 3. The same lists as in the settings, with a button that leads on
 static int64_t s_at, s_touch, s_up, s_now;
 static float s_pos, s_goal;
 static struct { bool on; char axis; bool dial; int x, y, lx, ly; float p0, v; } D;
@@ -290,7 +291,18 @@ static scr_t *push(int k, int arg) {
     }
     return s;
 }
-static void back(void) { if (s_n > 1) { s_n--; s_at = s_up; } else s_result = MENU_CLOSED; }
+static void setup_step(int n) { static const uint8_t K[3] = {S_LANG, S_WIFI, S_REGION}; s_setup = n; s_n = 0; push(K[n - 1], 0); }
+static bool leads_on(const scr_t *s) { return s_setup && (s_n == 1 || s->k == S_CITY); }
+static void back(void) {
+    if (s_n > 1) { s_n--; s_at = s_up; }
+    else if (!s_setup) s_result = MENU_CLOSED;
+    else if (s_setup > 1) setup_step(s_setup - 1);
+}
+static void forward(const scr_t *s) {
+    if (!leads_on(s)) back();
+    else if (s_setup < 3) setup_step(s_setup + 1);
+    else { SET.ready = 1; s_result = MENU_CLOSED; }
+}
 
 // ---------- what a tap on a row does
 static void keyboard(const char *net, bool pass) { scr_t *s = push(S_KB, 0); snprintf(s->net, sizeof s->net, "%s", net); s->pass = pass; }
@@ -339,6 +351,11 @@ static void tap(scr_t *s, int i) {
 }
 
 // ---------- drawing
+static void draw_way(const scr_t *s, bool waiting) {  // the button at the bottom of a list
+    if (!leads_on(s)) { pill(ui_text(waiting ? M_cancel : M_done), waiting ? I_BACK : I_CHECK, 410, false); return; }
+    pill(ui_text(s_setup == 3 ? M_done : s_setup == 2 && !sys_online() ? M_later : M_next), s_setup == 3 ? I_CHECK : I_MORE, 410, false);
+    for (int i = 1; i <= 3; i++) gfx_disc(C + (i - 2) * 16, 456, i == s_setup ? 4 : 2.5f, i == s_setup ? INK : RGB(85, 85, 85));
+}
 static void spinner(void) {
     float a = s_up % 3142 / 3142.0f;
     gfx_arc(C, C, 228, 5, a, a + 0.22f, RED);
@@ -356,7 +373,7 @@ static void draw_list(scr_t *s, float k60) {
     char head[48];
     if (s->k == S_RACES && Y->n) snprintf(head, sizeof head, "%s %d", ui_text(M_races), Y->r[Y->n - 1].y); else snprintf(head, sizeof head, "%s", ui_text(title(s)));
     fit(head, C, 70, 230, 26, DIM, 500, CENTER);
-    if (s->k == S_WIFI && !n) { fit(ui_text(M_scanning), C, C, 300, 36, INK, 500, CENTER); spinner(); pill(ui_text(M_cancel), I_BACK, 410, false); return; }
+    if (s->k == S_WIFI && !n) { fit(ui_text(M_scanning), C, C, 300, 36, INK, 500, CENTER); spinner(); draw_way(s, true); return; }
     gfx_clip(LT - 6, LB + 6);
     for (int i = 0; i < n; i++) {
         float y = LT + pad + i * ROWH + ROWH / 2.0f - sy;
@@ -387,7 +404,7 @@ static void draw_list(scr_t *s, float k60) {
         gfx_arc(C, C, 226, 5, 0.1832f, 0.3168f, TRACK);
         gfx_arc(C, C, 226, 5, a0, a1, DIM);
     }
-    pill(ui_text(M_done), I_CHECK, 410, false);
+    draw_way(s, false);
 }
 static const char *value(int k, char *b, int cap) {
     static const uint8_t NI[3] = {M_dimmed, M_dark, M_never}, SP[3] = {M_calm, M_normal, M_fast};
@@ -642,12 +659,12 @@ static void finger_up(void) {
     if (D.axis) return;
     if (s->k == S_JOIN) {
         if (!on_pill(x, y, 410)) return;
-        if (sys_join_state() == JOIN_OK) { s_n = 1; s_at = s_up; } else { sys_join_cancel(); back(); }
+        if (sys_join_state() == JOIN_OK) { if (s_setup) setup_step(3); else { s_n = 1; s_at = s_up; } } else { sys_join_cancel(); back(); }
         return;
     }
     if (s->k == S_ASK && on_pill(x, y, 266)) { if (s->arg) { sys_forget(); back(); } else sys_reset(); return; }
     if (s->k == S_DIAL && abs(y - 220) < 42 && abs(abs(x - 240) - 122) < 42) { int b = SET.bright + (x < 240 ? -5 : 5); SET.bright = b < 5 ? 5 : b > 100 ? 100 : b; return; }
-    if (on_pill(x, y, 410)) { back(); return; }
+    if (on_pill(x, y, 410)) { forward(s); return; }
     if (is_list(s) && press >= 0) tap(s, press);
 }
 
@@ -657,8 +674,10 @@ void menu_open(int64_t up, int page) {
     s_n = 0;
     s_pos = roundf(s_pos); s_goal = s_pos;
     memset(&D, 0, sizeof D);
+    s_setup = 0;
     push(S_MENU, 0);
 }
+void menu_setup(int64_t up) { menu_open(up, P_COUNT); setup_step(1); }
 void menu_home(void) { s_pos = s_goal = 0; }
 float menu_fade(int64_t up) { return in_out(clamp01((up - s_at) / 240.0f)); }
 const char *race_place(const char *race, char *out, int cap) {
@@ -681,7 +700,7 @@ menu_t menu_frame(int64_t up, int64_t now, float dt, touch_t t, const race_t *r,
         if (!D.on) finger_down(t.x, t.y); else finger_move(t.x, t.y, k60);
     } else if (D.on) finger_up();
     scr_t *s = top();
-    if (s->k == S_JOIN && sys_join_state() == JOIN_BUSY) s_touch = up;
+    if (s_setup || (s->k == S_JOIN && sys_join_state() == JOIN_BUSY)) s_touch = up;
     if (!D.on && up - s_touch > (s->k == S_KB ? 180000 : 60000)) s_result = MENU_CLOSED;  // closes by itself
     if (s->k == S_KB && s->key.f == K_DEL && up - s->key_at > 450) { type(s, &s->key); s->key_at += 80; s->rep = true; }
     *page = s_page;

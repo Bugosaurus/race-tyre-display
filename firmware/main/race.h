@@ -6,7 +6,7 @@
 #define MAX_CARS 30
 #define MAX_LAPS 100
 #define MAX_EVENTS 48
-typedef struct { char c[5], n[4]; int p, gap_ms, down, out; } result_t;  // gap_ms, out: -1 if not set
+typedef struct { char c[5], n[4]; int p, grid, gap_ms, down, out; } result_t;  // gap_ms, out: -1 if not set. grid: 0 if unknown
 typedef struct { char c[5], n[4]; int p, pts, wins; } standing_t;
 typedef enum { EV_START, EV_LEAD, EV_NEUTRAL, EV_OUT, EV_FASTEST, EV_FINISH } event_kind_t;
 typedef struct { event_kind_t kind; int lap, gap_ms; char c[5], from[5], pit[5], time[12]; int32_t t; } event_t;

@@ -4,7 +4,7 @@ A round touch display in a 3D printed race tyre. It counts down to the next Form
 
 ![The display](docs/pages.png)
 
-**Status: v0.4.2, early test version.** It builds and passes its tests on a PC. Wi-Fi, clock, updates and data fetching have not been tried on a board yet. The housing is still being tested and will follow.
+**Status: v0.5, early test version.** It builds and passes its tests on a PC. Wi-Fi, clock, updates and data fetching have not been tried on a board yet. The housing is still being tested and will follow.
 
 ## What you need
 
@@ -15,12 +15,14 @@ No account, no key, no server of your own.
 
 ## Install
 
-1. Download `race-tyre-v….bin` from [Releases](../../releases), not the one ending in `-update`: that is for displays that already run. The first release follows once v0.4.2 has run on a board. Until then the file is under [Actions](../../actions), "Build firmware" (needs a GitHub login).
-2. Open <https://espressif.github.io/esptool-js/> in Chrome or Edge and connect the board.
-3. Erase the flash, then write the file to address `0x0`.
-4. Swipe down on the display and choose your Wi-Fi.
+**[Open the install page](https://bugosaurus.github.io/race-tyre-display/)** in Chrome or Edge on a computer, connect the board and press Install. The display then asks for language, Wi-Fi and time zone.
 
 From then on it looks for new versions once a day by itself. You can switch that off under Device, Software.
+
+<details><summary>By hand</summary>
+
+Download `race-tyre-v….bin` from [Releases](../../releases) (not the one ending in `-update`, that is for displays that already run). Until the first release it is under [Actions](../../actions), "Build firmware". Open <https://espressif.github.io/esptool-js/>, erase the flash and write the file to address `0x0`.
+</details>
 
 ## How it works
 

@@ -113,7 +113,7 @@ int main(int c, char **v) {
     setvbuf(stdout, NULL, _IOLBF, 0);
     assert(c > 3);
     check_zones();
-    set_defaults(&SET);
+    set_defaults(&SET); SET.ready = 1;
     size_t n, jn, sn;
     char *font = load(v[1], &n), *json = load(v[2], &jn), *text = load(v[3], &sn);
     assert(season_index(&season, text, sn) > 0);
@@ -262,10 +262,25 @@ int main(int c, char **v) {
             for (int net = 0; net < 2; net++) { strcpy(have, net ? "Home" : ""); run(100, 0); if (u == UPD_FAILED) { snprintf(nm, sizeof nm, "l%d_u%d", l, net); save(nm); } }
         }
         upd = UPD_NONE;
+        SET.ready = 0; app_init(&race, &season, up); run(100, 0);
+        have[0] = 0; tap(240, 410); run(2000, 0); strcpy(have, "Home"); run(100, 0); tap(240, 410); run(100, 0); tap(240, 410); assert(SET.ready);
         cuts += ui_cut;
         printf("%s: %d texts cut%s%s\n", TEXT[l][T_name], ui_cut, ui_cut ? ", last: " : "", ui_cut ? ui_cut_last : "");
     }
     assert(!cuts); nnets = 5;
+    set_defaults(&SET);
+    // first start: nothing closes it until the last question, then it never comes again
+    app_init(&race, &season, up); have[0] = 0; run(500, 0); save("setup1"); run(200000, 0); tap(200, 194); assert(SET.lang == L_de);
+    tap(240, 410); save("setup2_scan"); run(1500, 5); save("setup2"); tap(200, 194); type("12345678"); tap(320, 384); run(3000, 5); tap(240, 410); assert(have[0]); save("setup3");
+    drag(150, 240, 350, 240); run(2000, 5); save("setup2_back"); tap(240, 410); tap(200, 194); save("setup3_city"); assert(!SET.ready); tap(240, 410); assert(SET.ready); run(1500, 5); save("setup_done");
+    app_init(&race, &season, up); run(3000, 5); assert(app_page() == P_COUNT);
+    // the line that tells each race of the season
+    for (int l = 0; l < L_COUNT; l++) for (int k = 0; k < season.n; k++) {
+        static race_t q; assert(race_parse(&q, season.r[k].json, season.r[k].len));
+        SET.lang = l; ui_cut = 0; app_init(&q, NULL, up); app_show(P_PODIUM, up); run(60, 0); assert(!ui_cut);
+        if (k == 12) { char nm[24]; run(1500, 0); snprintf(nm, sizeof nm, "story_%d", l); save(nm); }
+    }
+    app_init(&race, &season, up);
     set_defaults(&SET);
     set_t bad; memset(&bad, 0xEE, sizeof bad); bad.version = SET_VERSION; set_check(&bad); assert(bad.lang < L_COUNT && zone_find(bad.tz) >= 0 && bad.pages);
     srand(1);
@@ -275,7 +290,7 @@ int main(int c, char **v) {
         for (int k = 0; k < 6; k++) frame((touch_t){true, x + (x1 - x) * k / 5, y + (y1 - y) * k / 5}, k == 5);
         for (int k = 0; k < 8; k++) frame((touch_t){0}, k == 7);
     }
-    set_defaults(&SET);
+    set_defaults(&SET); SET.ready = 1;
 
     // broken, cut and scrambled files must be refused or read safely, and what is accepted must be drawable
     int good = 0;

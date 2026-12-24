@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install the race tyre display</title>
+<meta name="description" content="Put the software on your race tyre display, straight from the browser.">
+<script type="module" src="install/install-button.js"></script>
+<style>
+
+:root{--bg:#0b0b0c;--panel:#151517;--ink:#f4f1ea;--mute:#a19d95;--line:#2c2c2f;--red:#ff3b2f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:720px;margin:0 auto;padding:48px 20px 72px}
+h1,h2{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:700;line-height:1.1;margin:0;text-wrap:balance}
+h1{font-size:clamp(40px,8vw,60px)}
+h2{font-size:28px;margin:48px 0 12px}
+p{margin:12px 0;max-width:62ch}
+a{color:var(--ink);text-underline-offset:3px}
+.mute{color:var(--mute);font-size:15px}
+img{display:block;width:100%;height:auto;border-radius:14px;margin:28px 0 0}
+ol{margin:0;padding:0;list-style:none;counter-reset:n}
+ol li{counter-increment:n;position:relative;padding:14px 0 14px 52px;border-top:1px solid var(--line)}
+ol li::before{content:counter(n);position:absolute;left:0;top:13px;width:32px;height:32px;border-radius:50%;background:var(--panel);text-align:center;line-height:32px;font-weight:700}
+.install{margin:28px 0 0;padding:24px;background:var(--panel);border-radius:14px}
+button{font:700 20px/1 system-ui,sans-serif;min-height:56px;padding:0 32px;border:0;border-radius:999px;background:var(--red);color:#000;cursor:pointer}
+button:hover{background:#ff5a50}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+details{border-top:1px solid var(--line);padding:14px 0}
+summary{cursor:pointer;font-weight:600;min-height:28px}
+footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line)}
+esp-web-install-button:not(:defined){visibility:hidden}
+esp-web-install-button{--esp-tools-button-color:var(--red)}
+</style>
+</head>
+<body>
+<main>
+  <h1>Race tyre display</h1>
+  <p>Put the software on your display, straight from this page. It takes a few minutes and needs no account.</p>
+
+  <div class="install">
+    <esp-web-install-button manifest="manifest.json">
+      <button slot="activate">Install</button>
+      <p slot="unsupported"><strong>This browser can't talk to the display.</strong> Open this page in Chrome or Edge on a computer. Safari, iPhone and iPad don't work.</p>
+      <p slot="not-allowed"><strong>This page has to be opened with https.</strong></p>
+    </esp-web-install-button>
+    <p class="mute" id="version">For the Waveshare ESP32-S3-Touch-LCD-2.1. Everything on the board is erased.</p>
+  </div>
+
+  <h2>Step by step</h2>
+  <ol>
+    <li>Connect the display to your computer with a USB-C cable that carries data, not only power. If the board has two USB-C ports, use the one marked UART.</li>
+    <li>Press <strong>Install</strong> and pick the display in the list. It is usually called "USB Serial" or similar.</li>
+    <li>Confirm, then wait until the page says it is done. Keep the cable in.</li>
+    <li>The display starts by itself and asks for language, Wi-Fi and time zone.</li>
+  </ol>
+  <p>That's all. Your Wi-Fi password is typed on the display and never on this page. New versions arrive over Wi-Fi.</p>
+
+  <img src="pages.png" width="1560" height="408" alt="Four pages of the display: countdown, replay, result and champion">
+
+  <h2>If something goes wrong</h2>
+  <details><summary>The display is not in the list</summary><p>Try another cable first, many only charge. Then try the other USB-C port and close other programs that use the port.</p></details>
+  <details><summary>It can't connect</summary><p>Hold the BOOT button, press RESET once, let go of BOOT and press Install again. If there is no RESET button, hold BOOT while you plug in the cable.</p></details>
+  <details><summary>The screen stays black</summary><p>Unplug it for ten seconds. If that doesn't help, install again. The board can't be broken by an interrupted installation.</p></details>
+  <details><summary>It doesn't find my Wi-Fi</summary><p>The display only uses 2.4 GHz networks. Many routers offer both under one name, some hide 2.4 GHz in the settings.</p></details>
+
+  <footer class="mute">
+    <p><a href="https://github.com/Bugosaurus/race-tyre-display">Source on GitHub</a>. Race data: <a href="https://jolpi.ca">Jolpica F1 API</a>, <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>, modified. Installer: <a href="https://esphome.github.io/esp-web-tools/">ESP Web Tools</a>, Apache 2.0.</p>
+    <p>Unofficial fan project. Not associated with Formula 1, the FIA, any team or tyre maker.</p>
+  </footer>
+</main>
+<script>
+fetch("manifest.json").then(r => r.json()).then(m => {
+  document.getElementById("version").textContent = (m.test ? "Test version " : "Version ") + m.version.replace(" (test)", "") + ", for the Waveshare ESP32-S3-Touch-LCD-2.1. Everything on the board is erased.";
+}).catch(() => {});
+</script>
+</body>
+</html>

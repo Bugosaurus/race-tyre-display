@@ -152,6 +152,30 @@ static void get_standing(int i, row_t *o) {
     snprintf(o->right, sizeof o->right, "%d", r->pts);
     o->col = o->rcol = INK;
 }
+// One line that tells the race, worked out from grid, result and gaps. The first one that fits; otherwise the fastest lap
+static const char *story(char *b, int cap) {
+    const result_t *w = &Q->result[0], *best = NULL;
+    int gap = Q->nfinish > 1 ? Q->result[1].gap_ms : -1, up = 0, leads = 0, outs = Q->nresult - Q->nfinish;
+    for (int i = 0; i < Q->nfinish; i++) {
+        const result_t *r = &Q->result[i];
+        if (r->grid > 0 && r->grid <= Q->nresult && (!best || r->grid - r->p > up)) { best = r; up = r->grid - r->p; }
+    }
+    for (int i = 0; i < Q->nev; i++) leads += Q->ev[i].kind == EV_START || Q->ev[i].kind == EV_LEAD;
+    char g[24] = "";
+    if (gap >= 0) snprintf(g, sizeof g, "%d.%03d s", gap / 1000, gap % 1000);
+    if (Q->nfinish && w->grid >= 5) { tf(b, cap, T_sBackV, "csnd", w->c, w->grid); return ui_text(T_sBack); }
+    if (gap >= 0 && gap < 1000) { tf(b, cap, T_sGap, "gs", g); return ui_text(T_sClose); }
+    if (up < 10) {
+        if (Q->nfinish && !leads && w->grid == 1) { tf(b, cap, T_sLedV, "cs", w->c); return ui_text(T_sLed); }
+        if (leads >= 7) { tf(b, cap, T_sChangesV, "nd", leads); return ui_text(T_sChanges); }
+        if (outs >= 6) { tf(b, cap, T_sOutsV, "nd", outs); return ui_text(T_sOuts); }
+        if (gap >= 20000) { tf(b, cap, T_sGap, "gs", g); return ui_text(T_sClear); }
+    }
+    if (up >= 7) { tf(b, cap, T_sClimbV, "csadbd", best->c, best->grid, best->p); return ui_text(T_sClimb); }
+    if (!Q->last.fast_c[0]) return NULL;
+    snprintf(b, cap, "%s  %s", Q->last.fast_c, Q->last.fast_time);
+    return ui_text(T_fastestLine);
+}
 static void page_podium(float e) {
     char b[40];
     ring(TRACK, 3);
@@ -168,11 +192,9 @@ static void page_podium(float e) {
             code(r->c, r->n, C - 84, Y[k], k ? 2 : 3, INK);
             if (k) { gap_text(r, b, sizeof b); txt(b, C + 134, Y[k], 1, INK, 500, RIGHT); }
         }
-        if (Q->last.fast_c[0]) {
-            mid(ui_text(T_fastestLine), 355, 0, DIM, 500);
-            snprintf(b, sizeof b, "%s  %s", Q->last.fast_c, Q->last.fast_time);
-            mid(b, 390, 0, INK, 500);
-        }
+        char line[64];
+        const char *head = story(line, sizeof line);
+        if (head) { mid(head, 355, 0, DIM, 500); mid(line, 390, 0, INK, 500); }
         gfx_alpha(1);
     } else list(Q->nresult - 3, e - 9000 - FADE, get_result);
 }
@@ -550,6 +572,12 @@ float app_frame(int64_t real, int64_t now, touch_t t) {
         if (m == MENU_GOTO) go(up, page);
         else if (m == MENU_RACE) { go(up, P_REPLAY); start_replay(up, race); }
         else if (m == MENU_OFF) A.off = true;
+        gfx_begin();
+        return 0;
+    }
+    if (!SET.ready) {  // first start: language, Wi-Fi, time zone
+        A.menu = true;
+        menu_setup(real);
         gfx_begin();
         return 0;
     }

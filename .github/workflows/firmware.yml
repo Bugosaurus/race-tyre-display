@@ -1,7 +1,8 @@
 name: Build firmware
 on:
   push:
-    paths: ["firmware/**", ".github/workflows/firmware.yml"]
+    branches: [main]
+    paths: ["firmware/**", "docs/**", ".github/workflows/firmware.yml"]
   workflow_dispatch:
     inputs:
       publish:
@@ -53,3 +54,43 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           V: ${{ needs.build.outputs.version }}
         run: gh release create "v$V" "files/race-tyre-v$V-update/version.txt" "files/race-tyre-v$V-update/race-tyre-v$V-update.bin" "files/race-tyre-v$V/race-tyre-v$V.bin" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "v$V" --latest --generate-notes
+  # The page to install from the browser: the newest release, or this build as a test version while there is no release yet
+  page:
+    if: always() && needs.build.result == 'success' && needs.publish.result != 'failure' && github.ref == 'refs/heads/main' && github.repository == 'Bugosaurus/race-tyre-display'
+    needs: [build, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    concurrency: pages
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: files }
+      - name: Put the page together
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ needs.build.outputs.version }}
+        run: |
+          cp -r docs site && mkdir site/install
+          npm pack esp-web-tools@10.5.2 --silent && tar xzf esp-web-tools-10.5.2.tgz
+          cp -r package/dist/web/. site/install/
+          cp package/LICENSE* site/install/ 2>/dev/null || true
+          TAG=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)
+          if [ -n "$TAG" ]; then
+            V=${TAG#v}; TEST=false
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "race-tyre-v$V.bin" --dir site
+          else
+            TEST=true
+            cp "files/race-tyre-v$V/race-tyre-v$V.bin" site/
+          fi
+          jq -n --arg v "$V" --argjson t "$TEST" '{name: "Race tyre display", version: ($v + (if $t then " (test)" else "" end)), test: $t, new_install_improv_wait_time: 0, builds: [{chipFamily: "ESP32-S3", parts: [{path: ("race-tyre-v" + $v + ".bin"), offset: 0}]}]}' > site/manifest.json
+          cat site/manifest.json; test -f site/install/install-button.js; ls -la site
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: site }
+      - id: deploy
+        uses: actions/deploy-pages@v4
