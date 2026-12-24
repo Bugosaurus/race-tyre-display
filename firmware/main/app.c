@@ -176,6 +176,13 @@ static void page_podium(float e) {
         gfx_alpha(1);
     } else list(Q->nresult - 3, e - 9000 - FADE, get_result);
 }
+static void trophy(float x, float y, uint16_t col) {  // 62 high, y is its top
+    for (int s = -1; s <= 1; s += 2) gfx_arc(x + s * 20, y + 16, 11, 4, 0, 1, col);
+    gfx_box(x - 21, y, 42, 26, 3, col);
+    gfx_disc(x, y + 24, 21, col);
+    gfx_box(x - 3.5f, y + 42, 7, 14, 0, col);
+    gfx_box(x - 16, y + 54, 32, 8, 3, col);
+}
 static void page_wm(float e) {
     char b[64];
     if (!R->ntop) { mid(ui_text(T_noStandings), C, 2, INK, 700); return; }
@@ -186,13 +193,15 @@ static void page_wm(float e) {
     if (sw < 1) {
         float p = in_out(clamp01(e / 2500));
         uint16_t c = over ? GOLD : RED;
+        float dy = over ? 32 : 0;  // the champion gets a trophy, the text makes room for it
+        if (over) trophy(C, 84, mix(GOLD, 1 - in_out(sw)));
         gfx_alpha(1 - in_out(sw));
         arc(p, c, 5);
         if (over) tf(b, sizeof b, T_champion, "yd", R->st_season); else tf(b, sizeof b, T_leader, "rd", R->st_round);
-        mid(b, 118, 1, over ? GOLD : DIM, 500);
-        mid(l->c, 216, 4, INK, 700);
+        mid(b, 142 + dy + (over ? 8 : 0), 1, over ? GOLD : DIM, 500);
+        mid(l->c, 240 + dy, 4, INK, 700);
         tf(b, sizeof b, T_ptsWins, "pdwd", (int)lroundf(l->pts * p), l->wins);
-        mid(b, 310, 1, INK, 500);
+        mid(b, 334 + dy - (over ? 6 : 0), 1, INK, 500);
         gfx_alpha(1);
     }
     if (t > 0) {

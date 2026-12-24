@@ -125,7 +125,7 @@ int main(int c, char **v) {
 
     app_show(P_COUNT, up); run(1500, 7); save("count"); stat("count", 3000);
     app_show(P_PODIUM, up); run(3000, 7); save("podium"); run(9000, 3); save("result"); stat("result", 6000); run(20000, 9); save("result_last");
-    app_show(P_WM, up); run(1200, 1); run(2000, 7); save("champion"); run(12000, 3); save("table"); stat("table", 6000);
+    app_show(P_WM, up); run(1200, 1); run(2000, 7); save("champion"); race.next.round = 2; run(100, 1); save("leader"); race.next.round = 1; run(12000, 3); save("table"); stat("table", 6000);
     app_show(P_REPLAY, up); run(2000, 5); save("lights"); run(4000, 1); save("start"); stat("replay", 20000);
     static const struct { float at; const char *n; } S[] = {{0.27f, "r27"}, {0.5f, "r50"}, {0.612f, "r61"}, {0.66f, "r66"}, {0.97f, "r97"}};
     for (int i = 0; i < 5; i++) { app_seek(S[i].at); run(6000, 3); save(S[i].n); }
