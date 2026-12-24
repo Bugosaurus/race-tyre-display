@@ -4,7 +4,7 @@ A round touch display in a 3D printed race tyre. It counts down to the next Form
 
 ![The display](docs/pages.png)
 
-**Status: v0.5, early test version.** It builds and passes its tests on a PC. Wi-Fi, clock, updates and data fetching have not been tried on a board yet. The housing is still being tested and will follow.
+**Status: v0.6, early test version.** It builds and passes its tests on a PC, and the install page works. Wi-Fi, clock, updates and data fetching have not been tried on a board yet. The housing is still being tested and will follow.
 
 ## What you need
 
@@ -15,7 +15,7 @@ No account, no key, no server of your own.
 
 ## Install
 
-**[Open the install page](https://bugosaurus.github.io/race-tyre-display/)** in Chrome or Edge on a computer, connect the board and press Install. The display then asks for language, Wi-Fi and time zone.
+**[Open the install page](https://bugosaurus.github.io/race-tyre-display/)** in Chrome or Edge on a computer, connect the board and press Install. The display then asks for language, Wi-Fi, time zone and pages.
 
 From then on it looks for new versions once a day by itself. You can switch that off under Device, Software.
 

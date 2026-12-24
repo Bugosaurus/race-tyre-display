@@ -356,7 +356,7 @@ static bool wrong_password(int r) {
 }
 static void net_task(void *arg) {
     enum { IDLE, WAITING, TRYING, JOINING, ON } st = s_ssid[0] ? WAITING : IDLE;
-    int64_t at = 0, wait = 0, scan_at = 0, next_check = 0, next_data = 0;  // at: when the current state began
+    int64_t at = 0, wait = 0, scan_at = 0, asked = 0, next_check = 0, next_data = 0;  // at: when the current state began
     bool sntp = false, scanning = false, linked = false;    // linked: the radio is busy with a network
     int tries = 0;
 #define GO(s) do { st = s; at = ms(); } while (0)
@@ -383,9 +383,11 @@ static void net_task(void *arg) {
         }
         if (w_scan && !scanning) {
             w_scan = false;
+            if (!asked) asked = t;
             if (st == TRYING) { esp_wifi_disconnect(); linked = false; wait = 1000; GO(WAITING); }  // the radio cannot search and connect at once
             e_scan = false; scanning = true; scan_at = t;
-            if (esp_wifi_scan_start(NULL, false) != ESP_OK) { scanning = false; if (t > 3000) s_nnets = 0; else w_scan = true; }
+            if (esp_wifi_scan_start(NULL, false) != ESP_OK) { scanning = false; if (t - asked > 5000) { s_nnets = 0; asked = 0; } else w_scan = true; }  // still letting go of a network: try again
+            else asked = 0;
         }
         if (scanning && (e_scan || t - scan_at > 12000)) {
             if (e_scan) read_scan(); else { esp_wifi_scan_stop(); s_nnets = 0; }

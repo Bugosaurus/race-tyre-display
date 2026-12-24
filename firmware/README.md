@@ -3,7 +3,7 @@
 Countdown, replay, podium and standings on a round touch display. ESP-IDF 5.3.2, plain C, no graphics library.
 
 **Use**
-- First start: language, Wi-Fi and time zone, then the countdown. Wi-Fi can be left for later.
+- First start: language, Wi-Fi, time zone and pages, then the countdown. Wi-Fi can be left for later.
 - Swipe left or right: next page. Tap: start the replay. Swipe down: settings.
 - Settings: favourite driver, Wi-Fi, brightness, language, night, time, pages, replay, data source, device and software.
 - The clock comes from `pool.ntp.org`. Local time follows the rules of the chosen time zone (`main/zones.h`), summer time included. Zones that change their clocks for Ramadan are off by an hour during that month.

@@ -162,6 +162,7 @@ int main(int c, char **v) {
     item(1); save("m_fav"); tap(200, 194); assert(!strcmp(SET.fav, "ALB")); tap(200, 134); assert(!SET.fav[0]); tap(200, 254); tap(240, 410);
     save("menu_fav"); assert(!strcmp(SET.fav, "ALO")); SET.fav[0] = 0;
     tap(356, 190); run(600, 5); tap(240, 190); save("m_scan"); run(1500, 5); save("m_wifi");
+    tap(270, 66); { const net_t *l; assert(sys_nets(&l) == -1); } save("m_rescan"); run(2000, 5); { const net_t *l; assert(sys_nets(&l) == nnets); }
     tap(200, 194); save("m_kb"); type("race12"); save("m_kb_text"); tap(320, 384); assert(!join_at); type("34"); tap(320, 384); assert(!strcmp(typed, "race1234") && !strcmp(want, "Workshop 2.4")); save("m_join"); run(3000, 5); save("m_joined");
     tap(240, 410); save("m_after"); assert(!strcmp(have, "Workshop 2.4"));
     tap(240, 190); run(1500, 5); tap(200, 134); type("00000000"); tap(320, 384); run(3000, 5); save("m_wrong"); tap(240, 410); tap(80, 122); save("m_back");
@@ -263,7 +264,7 @@ int main(int c, char **v) {
         }
         upd = UPD_NONE;
         SET.ready = 0; app_init(&race, &season, up); run(100, 0);
-        have[0] = 0; tap(240, 410); run(2000, 0); strcpy(have, "Home"); run(100, 0); tap(240, 410); run(100, 0); tap(240, 410); assert(SET.ready);
+        have[0] = 0; tap(240, 410); run(2000, 0); strcpy(have, "Home"); run(100, 0); tap(240, 410); run(100, 0); tap(240, 410); run(100, 0); assert(!SET.ready); tap(240, 410); assert(SET.ready);
         cuts += ui_cut;
         printf("%s: %d texts cut%s%s\n", TEXT[l][T_name], ui_cut, ui_cut ? ", last: " : "", ui_cut ? ui_cut_last : "");
     }
@@ -272,7 +273,7 @@ int main(int c, char **v) {
     // first start: nothing closes it until the last question, then it never comes again
     app_init(&race, &season, up); have[0] = 0; run(500, 0); save("setup1"); run(200000, 0); tap(200, 194); assert(SET.lang == L_de);
     tap(240, 410); save("setup2_scan"); run(1500, 5); save("setup2"); tap(200, 194); type("12345678"); tap(320, 384); run(3000, 5); tap(240, 410); assert(have[0]); save("setup3");
-    drag(150, 240, 350, 240); run(2000, 5); save("setup2_back"); tap(240, 410); tap(200, 194); save("setup3_city"); assert(!SET.ready); tap(240, 410); assert(SET.ready); run(1500, 5); save("setup_done");
+    drag(150, 240, 350, 240); run(2000, 5); save("setup2_back"); tap(240, 410); tap(200, 194); save("setup3_city"); assert(!SET.ready); tap(240, 410); save("setup4"); assert(!SET.ready && SET.pages == 15); tap(300, 224); assert(SET.pages == 13); drag(150, 240, 350, 240); run(300, 5); tap(240, 410); assert(!SET.ready); tap(240, 410); assert(SET.ready && SET.pages == 13); run(1500, 5); save("setup_done");
     app_init(&race, &season, up); run(3000, 5); assert(app_page() == P_COUNT);
     // the line that tells each race of the season
     for (int l = 0; l < L_COUNT; l++) for (int k = 0; k < season.n; k++) {

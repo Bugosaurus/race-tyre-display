@@ -39,7 +39,8 @@ static int s_n;
 static const race_t *R;
 static const season_t *Y;
 static int s_page, s_race;
-static int s_setup;  // first start: 0, or the step 1 to 3. The same lists as in the settings, with a button that leads on
+static int s_setup;  // first start: 0, or the step 1 to STEPS. The same lists as in the settings, with a button that leads on
+#define STEPS 4
 static int64_t s_at, s_touch, s_up, s_now;
 static float s_pos, s_goal;
 static struct { bool on; char axis; bool dial; int x, y, lx, ly; float p0, v; } D;
@@ -291,7 +292,7 @@ static scr_t *push(int k, int arg) {
     }
     return s;
 }
-static void setup_step(int n) { static const uint8_t K[3] = {S_LANG, S_WIFI, S_REGION}; s_setup = n; s_n = 0; push(K[n - 1], 0); }
+static void setup_step(int n) { static const uint8_t K[STEPS] = {S_LANG, S_WIFI, S_REGION, S_PAGES}; s_setup = n; s_n = 0; push(K[n - 1], 0); }
 static bool leads_on(const scr_t *s) { return s_setup && (s_n == 1 || s->k == S_CITY); }
 static void back(void) {
     if (s_n > 1) { s_n--; s_at = s_up; }
@@ -300,7 +301,7 @@ static void back(void) {
 }
 static void forward(const scr_t *s) {
     if (!leads_on(s)) back();
-    else if (s_setup < 3) setup_step(s_setup + 1);
+    else if (s_setup < STEPS) setup_step(s_setup + 1);
     else { SET.ready = 1; s_result = MENU_CLOSED; }
 }
 
@@ -353,8 +354,8 @@ static void tap(scr_t *s, int i) {
 // ---------- drawing
 static void draw_way(const scr_t *s, bool waiting) {  // the button at the bottom of a list
     if (!leads_on(s)) { pill(ui_text(waiting ? M_cancel : M_done), waiting ? I_BACK : I_CHECK, 410, false); return; }
-    pill(ui_text(s_setup == 3 ? M_done : s_setup == 2 && !sys_online() ? M_later : M_next), s_setup == 3 ? I_CHECK : I_MORE, 410, false);
-    for (int i = 1; i <= 3; i++) gfx_disc(C + (i - 2) * 16, 456, i == s_setup ? 4 : 2.5f, i == s_setup ? INK : RGB(85, 85, 85));
+    pill(ui_text(s_setup == STEPS ? M_done : s_setup == 2 && !sys_online() ? M_later : M_next), s_setup == STEPS ? I_CHECK : I_MORE, 410, false);
+    for (int i = 1; i <= STEPS; i++) gfx_disc(C + (i - (STEPS + 1) / 2.0f) * 16, 456, i == s_setup ? 4 : 2.5f, i == s_setup ? INK : RGB(85, 85, 85));
 }
 static void spinner(void) {
     float a = s_up % 3142 / 3142.0f;
@@ -372,7 +373,12 @@ static void draw_list(scr_t *s, float k60) {
     float sy = roundf(s->y * 2) / 2, pad = pad_top(n);
     char head[48];
     if (s->k == S_RACES && Y->n) snprintf(head, sizeof head, "%s %d", ui_text(M_races), Y->r[Y->n - 1].y); else snprintf(head, sizeof head, "%s", ui_text(title(s)));
-    fit(head, C, 70, 230, 26, DIM, 500, CENTER);
+    if (s->k == S_WIFI && n) {  // a round button beside the title searches again
+        float w = fminf(150, gfx_text_width(500, 26, head)), x = C + w / 2 + 7;
+        fit(head, C - 29, 66, 150, 26, DIM, 500, CENTER);
+        gfx_disc(x, 66, 24, GREY);
+        icon(S_REPLAY, x, 66, 0.72f, INK, GREY);
+    } else fit(head, C, 70, 230, 26, DIM, 500, CENTER);
     if (s->k == S_WIFI && !n) { fit(ui_text(M_scanning), C, C, 300, 36, INK, 500, CENTER); spinner(); draw_way(s, true); return; }
     gfx_clip(LT - 6, LB + 6);
     for (int i = 0; i < n; i++) {
@@ -665,6 +671,7 @@ static void finger_up(void) {
     if (s->k == S_ASK && on_pill(x, y, 266)) { if (s->arg) { sys_forget(); back(); } else sys_reset(); return; }
     if (s->k == S_DIAL && abs(y - 220) < 42 && abs(abs(x - 240) - 122) < 42) { int b = SET.bright + (x < 240 ? -5 : 5); SET.bright = b < 5 ? 5 : b > 100 ? 100 : b; return; }
     if (on_pill(x, y, 410)) { forward(s); return; }
+    if (s->k == S_WIFI && y < 102 && rows(s, 0, NULL)) { s->y = 0; s_at = s_up; sys_scan(); return; }
     if (is_list(s) && press >= 0) tap(s, press);
 }
 
