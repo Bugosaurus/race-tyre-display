@@ -16,7 +16,7 @@ const int SCALE[5] = {26, 26, 36, 60, 140};  // 26 is the smallest that reads we
 void set_defaults(set_t *s) {
     memset(s, 0, sizeof *s);
     s->version = SET_VERSION; s->lang = L_en; s->h24 = 1; s->bright = 85; s->night = NIGHT_DIM; s->from = 22; s->to = 7;
-    s->pages = 15; s->freq = FREQ_NORMAL; s->speed = SPEED_NORMAL; s->auto_update = 1; s->winter = 1;
+    s->pages = 15; s->freq = FREQ_NORMAL; s->speed = SPEED_NORMAL; s->auto_update = 1;
     strcpy(s->tz, "Europe/Zurich");
 }
 void set_check(set_t *s) {
@@ -34,6 +34,11 @@ void set_check(set_t *s) {
     if (s->speed > SPEED_FAST) s->speed = d.speed;
     if (s->source > SRC_OPENF1) s->source = d.source;
     if (zone_find(s->tz) < 0) strcpy(s->tz, d.tz);
+}
+bool race_on(const race_ref_t *r) { return SET.season != r->y || !(SET.hide >> (r->round & 31) & 1); }
+void race_switch(const race_ref_t *r, bool on) {
+    if (SET.season != r->y) { SET.season = (uint16_t)r->y; SET.hide = 0; }  // a new season starts with all races
+    if (on) SET.hide &= ~(1u << (r->round & 31)); else SET.hide |= 1u << (r->round & 31);
 }
 const char *ui_text(int key) { return TEXT[SET.lang][key]; }
 const char *tf(char *b, int cap, int key, const char *spec, ...) {

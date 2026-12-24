@@ -6,7 +6,7 @@ Countdown, replay, podium and standings on a round touch display. ESP-IDF 5.3.2,
 - Swipe left or right: next page. Tap: start the replay. Swipe down: settings.
 - Settings: favourite driver, Wi-Fi, brightness, language, night, time, pages, replay, data source, device and software.
 - The clock comes from `pool.ntp.org`. Local time follows the rules of the chosen time zone (`main/zones.h`), summer time included. Zones that change their clocks for Ramadan are off by an hour during that month.
-- **Races** picks any finished race of the season for the replay. In winter the display shows another race every day, from three days after the last race until a week before the first (Settings, Replay).
+- Every replay shows another race of the season, in turn, and then its result. Under Settings, Replay, Races you can take races out with the switch, or tap a name to play that race now. In the three days after a race only the new one runs. With all races switched off it is always the last one.
 - The race data comes from `data/` of this repository, about four times a day and every 15 to 20 minutes after a race until the result is there. It is stored on the device, so everything works without Wi-Fi too. "Last fetched" is on the page of the data source. OpenF1 can be chosen, but has no data yet.
 
 **Updates**

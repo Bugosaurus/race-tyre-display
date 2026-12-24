@@ -12,10 +12,10 @@
 #define LB 376
 #define LX 96.0f
 #define LR 384.0f
-#define NITEMS 13
+#define NITEMS 12
 enum { S_MENU, S_SHOW, S_RACES, S_FAV, S_WIFI, S_DIAL, S_LANG, S_NIGHT, S_TIME, S_PAGES, S_REPLAY, S_SOURCE, S_DEVICE, S_OFF, S_HOUR, S_REGION, S_CITY, S_SPEED, S_FREQ, S_SOFTWARE, S_ASK, S_KB, S_JOIN };
-static const uint8_t ITEM[NITEMS] = {S_SHOW, S_RACES, S_FAV, S_WIFI, S_DIAL, S_LANG, S_NIGHT, S_TIME, S_PAGES, S_REPLAY, S_SOURCE, S_DEVICE, S_OFF};
-static const uint8_t ITEM_TEXT[NITEMS] = {M_show, M_races, M_fav, M_wifi, M_bright, M_lang, M_night, M_time, M_pages, M_replay, M_source, M_device, M_off};
+static const uint8_t ITEM[NITEMS] = {S_SHOW, S_FAV, S_WIFI, S_DIAL, S_LANG, S_NIGHT, S_TIME, S_PAGES, S_REPLAY, S_SOURCE, S_DEVICE, S_OFF};
+static const uint8_t ITEM_TEXT[NITEMS] = {M_show, M_fav, M_wifi, M_bright, M_lang, M_night, M_time, M_pages, M_replay, M_source, M_device, M_off};
 static const uint8_t PAGE_TEXT[P_PAGES] = {M_countdown, M_replay, M_result, M_table};
 static const char *const REGION[] = {"Africa", "America", "Asia", "Atlantic", "Australia", "Europe", "Indian", "Pacific"};
 enum { K_NONE, K_CHAR, K_SHIFT, K_DEL, K_NUM, K_SYM, K_SPACE, K_OK };
@@ -72,11 +72,6 @@ static void icon(int k, float x, float y, float s, uint16_t col, uint16_t bg) {
     ix = x; iy = y; is = s; ic = col;
     switch (k) {
     case S_SHOW: O(0, 0, 15, 0, 1); gfx_tri(x - 4 * s, y - 7 * s, x + 8 * s, y, x - 4 * s, y + 7 * s, col); break;
-    case S_RACES:  // a chequered flag
-        LINES(-12, -15, -12, 16);
-        for (int i = 0; i < 12; i++) { int c = i % 4, l = i / 4; if ((c + l) % 2 == 0) gfx_box(x + (-10.5f + c * 6) * s, y + (-15 + l * 6) * s, 6 * s, 6 * s, 0, col); }
-        LINES(-12, -15, 14, -15, 14, 3.5f, -12, 3.5f);
-        break;
     case S_FAV: {
         if (SET.fav[0]) ic = SKY;
         float p[22];
@@ -120,7 +115,7 @@ static void pill(const char *label, int ic2, float y, bool red) {
 static bool on_pill(int x, int y, int py) { return abs(y - py) < 34 && abs(x - 240) < 125; }
 
 // ---------- lists
-typedef struct { char label[40], right[32]; bool on, more, red; int8_t toggle, bars; bool lock; } row_t;  // toggle, bars: -1 if the row has none
+typedef struct { char label[40], right[32]; bool on, more, red, play; int8_t toggle, bars; bool lock; } row_t;  // toggle, bars: -1 if the row has none
 static const char *city(const char *z) {
     static char b[32];
     const char *p = strrchr(z, '/');
@@ -147,6 +142,7 @@ static const char *update_text(char *b, int cap) {
     }
 }
 static int by_code(const void *a, const void *b) { return strcmp(R->top[*(const uint8_t *)a].c, R->top[*(const uint8_t *)b].c); }
+static int races_on(void) { int n = 0; for (int i = 0; i < Y->n; i++) n += race_on(&Y->r[i]); return n; }
 static int rows(const scr_t *s, int i, row_t *r) {  // returns how many there are, fills row i if r is given
     const char *label = "", *right = "";
     const net_t *net;
@@ -157,19 +153,15 @@ static int rows(const scr_t *s, int i, row_t *r) {  // returns how many there ar
 #define MORE do { if (r) r->more = true; } while (0)
     switch (s->k) {
     case S_SHOW: n = P_PAGES; if (r) { label = ui_text(PAGE_TEXT[i]); PICK(i == s_page); MORE; } break;
-    case S_RACES: {  // newest first
-        n = Y->n;
+    case S_RACES:  // newest first. The switch takes a race in or out, the rest of the row plays it now
+        n = Y->n + 1;
         if (!r) break;
-        const race_ref_t *q = &Y->r[n - 1 - i];
-        label = race_place(q->name, b2, sizeof b2);
-        char d[16];
-        ui_date(d, sizeof d, q->y, q->m, q->d);
-        snprintf(b, sizeof b, "%.5s", d);
-        right = b;
-        PICK(s_race == n - 1 - i);
-        MORE;
+        if (!i) { label = ui_text(M_all); r->toggle = races_on() == Y->n; break; }
+        label = race_place(Y->r[Y->n - i].name, b2, sizeof b2);
+        r->toggle = race_on(&Y->r[Y->n - i]);
+        r->play = true;
+        PICK(s_race == Y->n - i);
         break;
-    }
     case S_FAV: {
         n = R->ntop + 1;
         if (!r) break;
@@ -212,7 +204,16 @@ static int rows(const scr_t *s, int i, row_t *r) {  // returns how many there ar
         break;
     }
     case S_PAGES: n = P_PAGES; if (r) { label = ui_text(PAGE_TEXT[i]); r->toggle = SET.pages >> i & 1; } break;
-    case S_REPLAY: n = 3; if (r && i == 2) { label = ui_text(M_winter); r->toggle = SET.winter; } else if (r) { static const uint8_t SP[3] = {M_calm, M_normal, M_fast}, FR[3] = {M_rare, M_normal, M_tapOnly}; label = ui_text(i ? M_byItself : M_speed); right = ui_text(i ? FR[SET.freq] : SP[SET.speed]); MORE; } break;
+    case S_REPLAY: {
+        static const uint8_t SP[3] = {M_calm, M_normal, M_fast}, FR[3] = {M_rare, M_normal, M_tapOnly};
+        n = 3;
+        if (!r) break;
+        if (i == 0) { label = ui_text(M_races); snprintf(b, sizeof b, "%d / %d", races_on(), Y->n); right = b; }
+        if (i == 1) { label = ui_text(M_speed); right = ui_text(SP[SET.speed]); }
+        if (i == 2) { label = ui_text(M_byItself); right = ui_text(FR[SET.freq]); }
+        MORE;
+        break;
+    }
     case S_SPEED: n = 3; if (r) { static const uint8_t T[3] = {M_calm, M_normal, M_fast}; label = ui_text(T[i]); PICK(SET.speed == i); } break;
     case S_FREQ: n = 3; if (r) { static const uint8_t T[3] = {M_rare, M_normal, M_tapOnly}; label = ui_text(T[i]); PICK(SET.freq == i); } break;
     case S_SOURCE:
@@ -262,6 +263,7 @@ static int title(const scr_t *s) {
     switch (s->k) {
     case S_HOUR: return s->arg ? M_to : M_from;
     case S_REGION: case S_CITY: return M_zone;
+    case S_RACES: return M_races;
     case S_SPEED: return M_speed;
     case S_SOFTWARE: return M_software;
     case S_FREQ: return M_byItself;
@@ -299,7 +301,11 @@ static void tap(scr_t *s, int i) {
     rows(s, i, &r);
     switch (s->k) {
     case S_SHOW: s_page = i; s_result = MENU_GOTO; break;
-    case S_RACES: s_race = Y->n - 1 - i; s_result = MENU_RACE; break;
+    case S_RACES:
+        if (!i) { bool on = races_on() != Y->n; for (int k = 0; k < Y->n; k++) race_switch(&Y->r[k], on); }
+        else if (D.x < LR - 80) { s_race = Y->n - i; s_result = MENU_RACE; }
+        else race_switch(&Y->r[Y->n - i], !race_on(&Y->r[Y->n - i]));
+        break;
     case S_FAV: snprintf(SET.fav, sizeof SET.fav, "%.4s", i ? r.label : ""); break;
     case S_WIFI:
         if (r.bars < 0) keyboard("", false);
@@ -318,7 +324,7 @@ static void tap(scr_t *s, int i) {
     case S_REGION: push(S_CITY, i); break;
     case S_CITY: { int f = 0; while (!in_region(f, s->arg)) f++; snprintf(SET.tz, sizeof SET.tz, "%s", zone_name(f + i)); break; }
     case S_PAGES: SET.pages ^= 1 << i; if (!SET.pages) SET.pages = 1 << i; break;  // one page always stays
-    case S_REPLAY: if (i == 2) SET.winter = !SET.winter; else push(i ? S_FREQ : S_SPEED, 0); break;
+    case S_REPLAY: push(i == 0 ? S_RACES : i == 1 ? S_SPEED : S_FREQ, 0); break;
     case S_SPEED: SET.speed = i; break;
     case S_FREQ: SET.freq = i; break;
     case S_SOURCE: if (i) SET.source = i - 1; else sys_data_check(); break;
@@ -360,8 +366,9 @@ static void draw_list(scr_t *s, float k60) {
         row_t r;
         rows(s, i, &r);
         if (s->press == i) gfx_box(LX - 16, y - 27, LR - LX + 32, 54, 14, mix(RGB(27, 27, 29), a));
-        float right = LR, lx = s->k == S_WIFI ? LX + 12 : LX;
+        float right = LR, lx = s->k == S_WIFI ? LX + 12 : r.play ? LX + 28 : LX;
         uint16_t ink = mix(INK, a), dim = mix(DIM, a), red = mix(RED, a);
+        if (r.play) gfx_tri(LX, y - 9, LX + 14, y, LX, y + 9, dim);
         if (r.toggle >= 0) { gfx_box(LR - 58, y - 16, 58, 32, 16, r.toggle ? red : mix(RGB(51, 51, 51), a)); gfx_disc(LR - 29 + (r.toggle ? 13 : -13), y, 12, ink); right -= 72; }
         else if (r.bars >= 0) {
             for (int b = 0; b < 4; b++) gfx_box(LR - 26 + b * 7, y + 3 - b * 4, 5, 6 + b * 4, 0, b < r.bars ? ink : mix(FAINT, a));
@@ -387,7 +394,6 @@ static const char *value(int k, char *b, int cap) {
     b[0] = 0;
     switch (k) {
     case S_SHOW: return ui_text(PAGE_TEXT[s_page]);
-    case S_RACES: if (s_race >= 0 && s_race < Y->n) return race_place(Y->r[s_race].name, b, cap); return race_place(R->last.name, b, cap);
     case S_FAV: return SET.fav[0] ? SET.fav : ui_text(M_nobody);
     case S_WIFI: return sys_online() ? sys_ssid() : ui_text(M_noNet);
     case S_DIAL: snprintf(b, cap, "%d %%", SET.bright); return b;

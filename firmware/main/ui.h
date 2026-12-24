@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "gfx.h"
+#include "race.h"
 #define C 240.0f
 #define RING 214.0f
 #define TRACK RGB(29, 29, 31)
@@ -21,9 +22,11 @@ enum { FREQ_RARE, FREQ_NORMAL, FREQ_TAP };
 enum { SPEED_CALM, SPEED_NORMAL, SPEED_FAST };
 enum { SRC_AUTO, SRC_JOLPICA, SRC_OPENF1 };
 #define SET_VERSION 1
-typedef struct set { uint8_t version, lang, h24, bright, night, from, to, pages, freq, speed, source, auto_update; char fav[5], tz[32]; uint8_t winter; } set_t;  // pages: one bit per page
+typedef struct set { uint8_t version, lang, h24, bright, night, from, to, pages, freq, speed, source, auto_update; char fav[5], tz[32]; uint8_t spare; uint16_t season; uint32_t hide; } set_t;  // pages: one bit per page. hide: one bit per round of that season
 extern set_t SET;
 void set_defaults(set_t *s);
+bool race_on(const race_ref_t *r);            // may this race be replayed by itself?
+void race_switch(const race_ref_t *r, bool on);
 void set_check(set_t *s);  // whatever was stored, only sensible values stay
 
 const char *ui_text(int key);

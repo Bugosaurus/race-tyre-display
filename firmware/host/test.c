@@ -152,9 +152,13 @@ int main(int c, char **v) {
     // the menu, tapped through like a finger would
     app_init(&race, &season, up); run(1500, 0);
     pull(); save("menu");
-    item(1); save("m_races"); tap(200, 194); assert(app_page() == P_REPLAY); run(3000, 5); save("race_pick"); run(4000, 5); save("race_pick2");
-    drag(350, 240, 150, 240); run(2000, 5); save("race_pick_result");
-    pull(); save("menu_race"); tap(240, 410); app_init(&race, &season, up); run(1500, 0); pull();
+    item(8); save("m_replay0"); tap(200, 180); save("m_races");
+    tap(350, 194); tap(350, 254); save("m_races2"); assert(!race_on(&season.r[season.n - 1]) && !race_on(&season.r[season.n - 2]) && race_on(&season.r[0]));
+    tap(350, 134); assert(!SET.hide); tap(350, 134); for (int k = 0; k < season.n; k++) assert(!race_on(&season.r[k]));
+    save("m_races_none"); tap(350, 134); assert(!SET.hide);
+    tap(200, 254); assert(app_page() == P_REPLAY && app_race() == season.n - 2); run(3000, 5); save("race_pick"); run(4000, 5); save("race_pick2");
+    drag(350, 240, 150, 240); run(2000, 5); save("race_pick_result"); assert(app_page() == P_PODIUM && app_race() == season.n - 2);
+    menu_home(); pull(); save("menu_race"); tap(240, 410); app_init(&race, &season, up); run(1500, 0); pull();
     item(1); save("m_fav"); tap(200, 194); assert(!strcmp(SET.fav, "ALB")); tap(200, 134); assert(!SET.fav[0]); tap(200, 254); tap(240, 410);
     save("menu_fav"); assert(!strcmp(SET.fav, "ALO")); SET.fav[0] = 0;
     tap(356, 190); run(600, 5); tap(240, 190); save("m_scan"); run(1500, 5); save("m_wifi");
@@ -169,12 +173,12 @@ int main(int c, char **v) {
     { char was[32]; strcpy(was, SET.tz); tap(200, 200); printf("zone %s -> %s\n", was, SET.tz); strcpy(SET.tz, "Europe/Zurich"); }
     tap(240, 410); tap(240, 410); tap(240, 410);
     item(1); save("m_pages"); tap(300, 164); assert(SET.pages == 15 - 1); tap(300, 164); tap(240, 410);
-    item(1); save("m_replay"); tap(200, 210); save("m_speed"); tap(240, 410); tap(240, 410);
+    item(1); save("m_replay"); tap(200, 240); save("m_speed"); tap(240, 410); tap(240, 410);
     item(1); save("m_source"); tap(200, 330); assert(SET.source == SRC_OPENF1); tap(200, 150); assert(SET.source == SRC_OPENF1); SET.source = 0; data_at = now / 1000; run(100, 1); save("m_fetched"); data_at = 0; tap(240, 410);
     item(1); save("m_device"); tap(200, 150); save("m_software"); tap(200, 330); assert(checks == 1); save("m_search"); tap(200, 330); assert(checks == 1);
     upd = UPD_NEW; run(100, 1); save("m_new"); tap(200, 330); assert(installs == 1); save("m_load"); upd = UPD_READY; run(100, 1); save("m_ready"); tap(200, 270); assert(!SET.auto_update); tap(200, 270); assert(SET.auto_update);
     tap(200, 330); assert(restarts == 1); tap(240, 410); tap(240, 410); save("menu_new"); upd = UPD_CURRENT; tap(240, 190); tap(200, 330); save("m_reset"); tap(240, 266); assert(resets == 1); tap(240, 410); tap(240, 410);
-    item(-11); save("m_show"); tap(200, 210); run(4000, 5); save("goto_replay");
+    item(-10); save("m_show"); tap(200, 210); run(4000, 5); save("goto_replay");
     pull(); item(-1); assert(frame((touch_t){0}, true) == 0); tap(240, 240); run(1500, 3); save("awake");
     assert(saves > 0 && !memcmp(&stored, &SET, sizeof SET));
 
@@ -185,20 +189,34 @@ int main(int c, char **v) {
     tap(240, 240); run(1500, 9); assert(frame((touch_t){0}, true) > 0.5f); run(62000, 99); assert(frame((touch_t){0}, true) == 0);
     clock_ok = false; run(3000, 9); assert(frame((touch_t){0}, true) > 0.5f); clock_ok = true; SET.night = NIGHT_DIM;
 
-    // winter programme: another race every day, the last one as soon as it is switched off or the race week begins
+    // races take turns: every one of them once, without those that are switched off, and only the new one right after a race
+    now = days_from_civil(2026, 12, 24) * 86400000LL + 12 * 3600000LL;
     {
-        int seen = 0, change = 0, was = -1;
-        for (int d = 0; d < season.n; d++) {
-            now = days_from_civil(2026, 12, 24 + 0) * 86400000LL + d * 86400000LL + 12 * 3600000LL;
-            app_init(&race, &season, up); run(200, 0); tap(240, 240);
-            int q = app_race(); assert(q >= 0); seen |= 1 << q; change += q != was; was = q;
-        }
-        assert(change == season.n && seen == (1 << season.n) - 1);
-        save("winter");
-        SET.winter = 0; app_init(&race, &season, up); run(200, 0); tap(240, 240); assert(app_race() < 0); SET.winter = 1;
+        app_init(&race, &season, up); run(200, 0);
+        unsigned seen = 0;
+        for (int d = 0; d < season.n; d++) { app_show(P_COUNT, up); run(100, 0); tap(240, 240); int q = app_race() < 0 ? season.n - 1 : app_race(); assert(!(seen >> q & 1)); seen |= 1u << q; }
+        assert(seen == (1u << season.n) - 1);
+        int same = app_race(); tap(240, 240); assert(app_race() == same);  // a tap on a replay starts the same one again
+        for (int d = 0; d < season.n; d++) race_switch(&season.r[d], d == 1 || d == 3);
+        for (int d = 0; d < 6; d++) { app_show(P_COUNT, up); run(100, 0); tap(240, 240); int q = app_race(); assert(q == 1 || q == 3); assert(d == 0 || q != same); same = q; }
+        for (int d = 0; d < season.n; d++) race_switch(&season.r[d], false);
+        app_show(P_COUNT, up); run(100, 0); tap(240, 240); assert(app_race() < 0);  // none: always the last one
+        race_ref_t later = season.r[0]; later.y++; assert(race_on(&later)); race_switch(&later, false); assert(race_on(&season.r[0]) && !race_on(&later));
+        SET.hide = 0;
         now = days_from_civil(2026, 12, 8) * 86400000LL + 43200000; app_init(&race, &season, up); run(200, 0); assert(app_page() == P_REPLAY && app_race() < 0);
-        now = r2.next.at * 1000 - 5 * 86400000LL; app_init(&r2, &season, up); run(200, 0); tap(240, 240); assert(app_race() < 0);
         app_data(&race, &season, up); run(3000, 3); app_data(&r2, NULL, up); run(3000, 3);
+        // by itself: the replay, then the result of the same race, later the last race again
+        now = days_from_civil(2026, 12, 24) * 86400000LL + 8 * 3600000LL; app_init(&race, &season, up);
+        int step = 0, q = -1;
+        for (int i = 0; i < 2 * 3600 * 12 && step < 4; i++) {
+            up += 85; now += 85; frame((touch_t){0}, false);
+            int p = app_page();
+            if (step == 0 && p == P_REPLAY) { q = app_race(); step = 1; }
+            if (step == 1 && p != P_REPLAY) { assert(p == P_PODIUM && app_race() == q); step = 2; }
+            if (step == 2 && p != P_PODIUM) step = 3;
+            if (step == 3 && p == P_PODIUM) { assert(app_race() < 0); step = 4; }
+        }
+        assert(step == 4);
     }
 
     // an update that is ready waits for the night, and not while the finger was just there
@@ -230,14 +248,15 @@ int main(int c, char **v) {
         int64_t keep = now;
         for (int i = 0; i < 5; i++) { now = r2.next.at * 1000 - T[i].left; app_show(P_COUNT, up); run(100, 0); }
         now = keep;
-        for (int i = 0; i < 13; i++) {
+        for (int i = 0; i < 12; i++) {
             app_init(&race, &season, up); run(100, 0); menu_home(); pull();
             for (int k = 0; k < i; k++) tap(356, 190);
-            if (i != 12) { tap(240, 190); run(2000, 0); snprintf(nm, sizeof nm, "l%d_m%d", l, i); save(nm); }
+            if (i != 11) { tap(240, 190); run(2000, 0); snprintf(nm, sizeof nm, "l%d_m%d", l, i); save(nm); }
+            if (i == 8) { tap(200, 180); for (int k = 0; k < 9; k++) { run(300, 0); drag(200, 330, 200, 180); } }
         }
         for (int u = 0; u <= UPD_FAILED; u++) {
             upd = u; app_init(&race, &season, up); run(100, 0); menu_home(); pull();
-            for (int k = 0; k < 11; k++) tap(356, 190);
+            for (int k = 0; k < 10; k++) tap(356, 190);
             for (int net = 0; net < 2; net++) { strcpy(have, net ? "Home" : ""); run(100, 0); }
             tap(240, 190); tap(200, 150);
             for (int net = 0; net < 2; net++) { strcpy(have, net ? "Home" : ""); run(100, 0); if (u == UPD_FAILED) { snprintf(nm, sizeof nm, "l%d_u%d", l, net); save(nm); } }

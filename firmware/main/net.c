@@ -121,7 +121,7 @@ void net_load_settings(set_t *s, bool clock_kept) {
     set_defaults(s);
     set_t t = *s;
     size_t n = sizeof t;
-    if (nvs_get_blob(s_nvs, "set", &t, &n) == ESP_OK && n >= offsetof(set_t, winter)) *s = t;  // older versions stored less
+    if (nvs_get_blob(s_nvs, "set", &t, &n) == ESP_OK && n >= offsetof(set_t, spare)) *s = t;  // older versions stored less
     set_check(s);
     d_part = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, 0x40, "data");
     int64_t at = 0;

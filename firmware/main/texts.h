@@ -4,7 +4,7 @@
 enum { L_en, L_de, L_fr, L_it, L_es, L_pt, L_nl, L_pl, L_tr, L_COUNT };
 enum {
     T_name, T_noDate, T_raceOver, T_nextIn, T_day, T_days, T_raceWeek, T_day2, T_days2, T_hm, T_msl, T_hrsMin, T_lapDown1, T_lapDownN, T_out, T_fastestLine, T_noStandings, T_champion, T_leader, T_ptsWins, T_standings, T_afterRound, T_lap, T_finish, T_start, T_pole, T_leads, T_pit, T_passes, T_neutral, T_bunch, T_outEv, T_fastestEv, T_wins, T_ahead, T_abuDhabi, T_bahrain,
-    M_settings, M_show, M_wifi, M_bright, M_lang, M_night, M_time, M_pages, M_replay, M_device, M_off, M_done, M_countdown, M_result, M_table, M_dimmed, M_dark, M_never, M_from, M_to, M_h24, M_zone, M_byItself, M_rare, M_normal, M_tapOnly, M_speed, M_calm, M_fast, M_scanning, M_other, M_netName, M_password, M_connecting, M_connected, M_wrong, M_again, M_forget, M_noNet, M_upToDate, M_restart, M_reset, M_resetQ, M_data, M_fav, M_nobody, M_source, M_auto, M_software, M_version, M_status, M_checkNow, M_install, M_newV, M_ready, M_failed, M_unchecked, M_fetched, M_builtin, M_races, M_winter, M_cancel,
+    M_settings, M_show, M_wifi, M_bright, M_lang, M_night, M_time, M_pages, M_replay, M_device, M_off, M_done, M_countdown, M_result, M_table, M_dimmed, M_dark, M_never, M_from, M_to, M_h24, M_zone, M_byItself, M_rare, M_normal, M_tapOnly, M_speed, M_calm, M_fast, M_scanning, M_other, M_netName, M_password, M_connecting, M_connected, M_wrong, M_again, M_forget, M_noNet, M_upToDate, M_restart, M_reset, M_resetQ, M_data, M_fav, M_nobody, M_source, M_auto, M_software, M_version, M_status, M_checkNow, M_install, M_newV, M_ready, M_failed, M_unchecked, M_fetched, M_builtin, M_races, M_all, M_cancel,
     TEXTS
 };
 static const char *const TEXT[L_COUNT][TEXTS] = {
@@ -106,7 +106,7 @@ static const char *const TEXT[L_COUNT][TEXTS] = {
         [M_fetched] = "Last fetched",
         [M_builtin] = "Built in",
         [M_races] = "Races",
-        [M_winter] = "Winter programme",
+        [M_all] = "All",
         [M_cancel] = "Cancel",
     },
     [L_de] = {
@@ -207,7 +207,7 @@ static const char *const TEXT[L_COUNT][TEXTS] = {
         [M_fetched] = "Letzter Abruf",
         [M_builtin] = "Eingebaut",
         [M_races] = "Rennen",
-        [M_winter] = "Winterprogramm",
+        [M_all] = "Alle",
         [M_cancel] = "Abbrechen",
     },
     [L_fr] = {
@@ -308,7 +308,7 @@ static const char *const TEXT[L_COUNT][TEXTS] = {
         [M_fetched] = "Dernier appel",
         [M_builtin] = "Intégré",
         [M_races] = "Courses",
-        [M_winter] = "Programme d'hiver",
+        [M_all] = "Toutes",
         [M_cancel] = "Annuler",
     },
     [L_it] = {
@@ -409,7 +409,7 @@ static const char *const TEXT[L_COUNT][TEXTS] = {
         [M_fetched] = "Ultimo download",
         [M_builtin] = "Integrati",
         [M_races] = "Gare",
-        [M_winter] = "Programma invernale",
+        [M_all] = "Tutte",
         [M_cancel] = "Annulla",
     },
     [L_es] = {
@@ -510,7 +510,7 @@ static const char *const TEXT[L_COUNT][TEXTS] = {
         [M_fetched] = "Última carga",
         [M_builtin] = "Integrados",
         [M_races] = "Carreras",
-        [M_winter] = "Programa de invierno",
+        [M_all] = "Todas",
         [M_cancel] = "Cancelar",
     },
     [L_pt] = {
@@ -611,7 +611,7 @@ static const char *const TEXT[L_COUNT][TEXTS] = {
         [M_fetched] = "Última carga",
         [M_builtin] = "Integrados",
         [M_races] = "Corridas",
-        [M_winter] = "Programa de inverno",
+        [M_all] = "Todas",
         [M_cancel] = "Cancelar",
     },
     [L_nl] = {
@@ -712,7 +712,7 @@ static const char *const TEXT[L_COUNT][TEXTS] = {
         [M_fetched] = "Laatst geladen",
         [M_builtin] = "Ingebouwd",
         [M_races] = "Races",
-        [M_winter] = "Winterprogramma",
+        [M_all] = "Alle",
         [M_cancel] = "Annuleren",
     },
     [L_pl] = {
@@ -813,7 +813,7 @@ static const char *const TEXT[L_COUNT][TEXTS] = {
         [M_fetched] = "Ostatnio pobrane",
         [M_builtin] = "Wbudowane",
         [M_races] = "Wyścigi",
-        [M_winter] = "Program zimowy",
+        [M_all] = "Wszystkie",
         [M_cancel] = "Anuluj",
     },
     [L_tr] = {
@@ -914,7 +914,7 @@ static const char *const TEXT[L_COUNT][TEXTS] = {
         [M_fetched] = "Son yükleme",
         [M_builtin] = "Yerleşik",
         [M_races] = "Yarışlar",
-        [M_winter] = "Kış programı",
+        [M_all] = "Hepsi",
         [M_cancel] = "Vazgeç",
     },
 };

@@ -408,27 +408,24 @@ static void page_replay(int64_t up, float dt) {
 // ---------- plan and touch
 static struct {
     int64_t up, start, manual_until, hint_until, last_replay, awake_until, boot, skew, changed, touched;
-    int page, manual, held, level, race, pick;  // race: place of Q in the season, -1 for the main file; pick: chosen by hand
+    int page, manual, held, level, race, turn;  // race: place of Q in the season, -1 for the main file; turn: the race that had its turn last
     int64_t now;
     bool tap_replay, off, was_down, menu, night, wake;
     set_t saved;
     int sx, sy, lx, ly;
 } A;
-// Winter programme: from three days after the last race until the first race week, every day another race of the season
-static bool winter(void) {
-    int64_t since = A.now - last_at() - 15 * 3600000LL;
-    return SET.winter && Y->n > 1 && (!R->next.valid || R->next.round == 1) && since >= 3 * DAY && (!R->next.valid || next_at() - A.now > 7 * DAY);
-}
-static void choose(void) {  // which race replay and result show; called when a page begins, never in the middle of one
-    int want = -1;
-    if (A.pick >= 0) want = A.pick;
-    else if (winter()) want = (int)((A.now / 1000 + tz_offset(ui_rule(), A.now / 1000)) / 86400 % Y->n);
-    if (want >= Y->n) want = -1;
-    if (want == A.race && Q) return;
+static void show(int want) {  // which race replay and result show, -1: the last one. Called when a page begins, never in the middle of one
+    if (want >= Y->n || (want >= 0 && Y->r[want].y == R->last.y && Y->r[want].round == R->last.round)) want = -1;
+    if (want == A.race) return;
     A.race = -1; Q = R;
     if (want < 0) return;
     if (!s_buf) s_buf = malloc(sizeof *s_buf);
     if (s_buf && race_parse(s_buf, Y->r[want].json, Y->r[want].len)) { Q = s_buf; A.race = want; }
+}
+static int next_race(void) {  // every replay shows another race of the season, in turn. In the days after a race only that one
+    if (A.turn < 0 && Y->n) A.turn = (int)((A.now > 0 ? A.now : 0) / DAY % Y->n);  // not the same start after every restart
+    if (A.level != 3) for (int i = 1; i <= Y->n; i++) { int k = (A.turn + i) % Y->n; if (race_on(&Y->r[k])) return A.turn = k; }
+    return -1;  // nothing chosen: always the last race
 }
 static int level_now(int64_t now) {  // 0 a normal week, 1 race week, 2 the last day, 3 the days after a race
     int64_t since = now - last_at() - 15 * 3600000LL, ms = R->next.valid ? next_at() - now : 1000 * DAY;
@@ -444,12 +441,12 @@ static float page_len(void) {  // ms, 0: no end
     if (alone() && !(A.level != 2 && SET.freq != FREQ_TAP && SET.pages >> P_REPLAY & 1)) return 0;
     return A.page == P_PODIUM ? 42000 : A.page == P_WM ? 50000 : A.level ? 40000 : 60000;
 }
-static void start_replay(int64_t up) { choose(); A.last_replay = up; replay_start(up); }
+static void start_replay(int64_t up, int race) { show(race); A.last_replay = up; replay_start(up); }
 static void advance(int64_t up, bool first) {
     A.start = up;
-    A.pick = -1;
-    choose();
-    if (replay_due(up)) { A.page = P_REPLAY; start_replay(up); return; }
+    if (replay_due(up)) { A.page = P_REPLAY; start_replay(up, next_race()); return; }
+    if (!first && A.page == P_REPLAY && A.level != 2 && SET.pages >> P_PODIUM & 1) { A.page = P_PODIUM; return; }  // a replay is followed by its result
+    show(-1);
     int p = first || A.page == P_REPLAY ? P_PAGES - 1 : A.page;
     for (int i = 0; i < P_PAGES; i++) {
         p = (p + 1) % P_PAGES;
@@ -460,7 +457,7 @@ static void advance(int64_t up, bool first) {
 void app_init(const race_t *r, const season_t *y, int64_t up) {
     R = Q = r; Y = y ? y : &NONE;
     memset(&A, 0, sizeof A);
-    A.manual = A.held = A.race = A.pick = -1; A.level = -1; A.start = A.up = up;
+    A.manual = A.held = A.race = A.turn = A.level = -1; A.start = A.up = up;
     A.last_replay = up;
     A.saved = SET;
     replay_start(up);
@@ -469,7 +466,7 @@ void app_data(const race_t *r, const season_t *y, int64_t up) {
     up -= A.skew;
     bool fresh = r->last.round != R->last.round || r->last.y != R->last.y;
     R = Q = r; Y = y ? y : &NONE;
-    A.race = A.pick = A.manual = A.held = -1;
+    A.race = A.manual = A.held = -1;
     A.tap_replay = false;
     A.page = P_COUNT; A.start = up;
     replay_start(up);
@@ -482,15 +479,17 @@ void app_seek(float part) { P.rt = part * Q->t_end; P.intro_until = 0; P.cap = -
 static int current(void) { return A.held >= 0 ? A.held : A.manual >= 0 ? A.manual : A.tap_replay ? P_REPLAY : A.night ? P_COUNT : A.page; }
 int app_race(void) { return A.race; }
 int app_page(void) { return current(); }
+static bool same_race(void) { int p = current(); return p == P_REPLAY || p == P_PODIUM; }  // replay and result belong together
 static void go(int64_t up, int page) {
+    bool same = same_race();
     A.manual = page; A.held = -1; A.tap_replay = false; A.manual_until = up + HOLD_MS; A.start = up;
-    if (page == P_REPLAY) start_replay(up); else choose();
+    if (page == P_REPLAY) start_replay(up, same ? A.race : next_race()); else if (!same) show(-1);
 }
 static void gesture(int64_t up, int64_t real, int page) {
     int dx = A.lx - A.sx, dy = A.ly - A.sy;
     bool far = dx * dx + dy * dy > 1600, across = dx * dx > dy * dy;
     if (A.off || A.wake) { A.off = A.wake = false; A.start = up; return; }  // this touch only wakes the screen
-    if (!far) { if (current() != P_REPLAY) A.pick = -1; A.manual = -1; A.held = -1; A.tap_replay = true; A.start = up; start_replay(up); }
+    if (!far) { int race = same_race() ? A.race : next_race(); A.manual = -1; A.held = -1; A.tap_replay = true; A.start = up; start_replay(up, race); }
     else if (across) {
         for (int i = 0; i < P_PAGES; i++) { page = (page + (dx < 0 ? 1 : P_PAGES - 1)) % P_PAGES; if (SET.pages >> page & 1) break; }
         go(up, page);
@@ -540,7 +539,7 @@ float app_frame(int64_t real, int64_t now, touch_t t) {
         A.awake_until = up + HOLD_MS;
         A.start = up - (page == P_REPLAY ? 0 : 200);
         if (m == MENU_GOTO) go(up, page);
-        else if (m == MENU_RACE) { A.pick = race; go(up, P_REPLAY); }
+        else if (m == MENU_RACE) { go(up, P_REPLAY); start_replay(up, race); }
         else if (m == MENU_OFF) A.off = true;
         gfx_begin();
         return 0;
@@ -567,14 +566,14 @@ float app_frame(int64_t real, int64_t now, touch_t t) {
     if (asleep) light *= 0.28f;
 
     bool automatic = A.held < 0 && A.manual < 0 && !A.tap_replay;
-    if (A.manual >= 0 && A.manual != P_REPLAY && up > A.manual_until) { A.manual = -1; A.pick = -1; choose(); A.start = up; automatic = true; }
+    if (A.manual >= 0 && A.manual != P_REPLAY && up > A.manual_until) { A.manual = -1; show(-1); A.start = up; automatic = true; }
     if (automatic && !A.night && page_len() > 0 && up - A.start > page_len()) advance(up, false);
     int page = current();
     if (page == P_REPLAY && P.finished >= 0 && up - P.finished > 8000 && A.held < 0) {  // the finish stays for a moment
         if (automatic) advance(up, false);
-        A.manual = -1; A.tap_replay = false; A.start = up; A.pick = -1; choose();
+        else { A.manual = -1; A.tap_replay = false; A.start = up; show(-1); }
         page = current();
-        if (page == P_REPLAY) start_replay(up);
+        if (page == P_REPLAY) start_replay(up, next_race());
     }
     float e = up - A.start, len = automatic && !A.night ? page_len() : 0;
     if (page == P_REPLAY) len = P.finished >= 0 ? e + 8000 - (up - P.finished) : 0;
