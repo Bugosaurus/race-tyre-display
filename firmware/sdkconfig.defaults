@@ -1,0 +1,24 @@
+CONFIG_IDF_TARGET="esp32s3"
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+CONFIG_COMPILER_OPTIMIZATION_PERF=y
+CONFIG_FREERTOS_HZ=1000
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+CONFIG_SPIRAM_FETCH_INSTRUCTIONS=y
+CONFIG_SPIRAM_RODATA=y
+CONFIG_ESP32S3_DATA_CACHE_LINE_64B=y
+# Must stay off with bounce buffers: when it is on, one lost interrupt leaves stripes on the left
+# until the next power cycle (https://github.com/espressif/esp-idf/issues/19070)
+CONFIG_LCD_RGB_RESTART_IN_VSYNC=n
+# A new version has to prove itself, otherwise the next start goes back to the old one
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+# Radio and encryption take their large buffers from the external memory
+CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
+CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y
+# Ask for the time every six hours
+CONFIG_LWIP_SNTP_UPDATE_DELAY=21600000

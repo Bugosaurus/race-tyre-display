@@ -1,0 +1,55 @@
+name: Build firmware
+on:
+  push:
+    paths: ["firmware/**", ".github/workflows/firmware.yml"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish as an update for all devices"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: echo "version=$(cat firmware/version.txt)" >> $GITHUB_OUTPUT
+      - name: Test the pages on the PC
+        run: gcc -std=gnu11 -O2 -g -fsanitize=address,undefined -fno-sanitize-recover -Wall -Wextra '-DVERSION="v${{ steps.v.outputs.version }}"' -o /tmp/t firmware/host/test.c firmware/main/{gfx,race,app,menu,ui,tz}.c -lm && cd /tmp && ./t $GITHUB_WORKSPACE/firmware/assets/font.bin $GITHUB_WORKSPACE/firmware/assets/demo.json $GITHUB_WORKSPACE/firmware/assets/season.jsonl
+      - uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.3.2
+          target: esp32s3
+          path: firmware
+          command: idf.py build && idf.py size && cd build && esptool.py --chip esp32s3 merge_bin -o race-tyre-v${{ steps.v.outputs.version }}.bin @flash_args
+      - name: Files for updates over the air
+        run: mkdir -p ota && cp firmware/build/race_tyre.bin ota/race-tyre.bin && cp firmware/version.txt ota/version.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: race-tyre-v${{ steps.v.outputs.version }}
+          path: firmware/build/race-tyre-v${{ steps.v.outputs.version }}.bin
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ota
+          path: ota
+          if-no-files-found: error
+  # Devices only look at published releases. This runs only when someone starts it by hand and ticks the box.
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.repository == 'Bugosaurus/race-tyre-display'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: files }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ needs.build.outputs.version }}
+        run: gh release create "v$V" files/ota/version.txt files/ota/race-tyre.bin "files/race-tyre-v$V/race-tyre-v$V.bin" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "v$V" --latest --generate-notes

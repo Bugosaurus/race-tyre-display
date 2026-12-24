@@ -1,0 +1,7 @@
+{
+  "_comment": "Fallback until Jolpica publishes the next season. Maintain by hand. Start time unknown until the official timetable is out.",
+  "_source": "Provisional 2027 calendar as reported by formula1.com (16.09.2026); recheck before launch.",
+  "races": [
+    {"name": "Bahrain Grand Prix", "round": 1, "date": "2027-03-14", "race": null, "tentative": true}
+  ]
+}
