@@ -134,8 +134,8 @@ int main(int c, char **v) {
     // the last days before a race
     race_t r2 = race; r2.next.timed = true; r2.next.tentative = false; r2.next.at = days_from_civil(2027, 3, 14) * 86400 + 15 * 3600;
     app_init(&r2, &season, up); app_show(P_COUNT, up);
-    static const struct { int64_t left; const char *n; } T[] = {{5 * 86400000LL - 4000000, "week"}, {9 * 3600000LL, "raceday"}, {754000, "hour"}, {-5000, "race"}, {-5 * 3600000LL, "over"}};
-    for (int i = 0; i < 5; i++) { now = r2.next.at * 1000 - T[i].left; run(1500, 3); save(T[i].n); }
+    static const struct { int64_t left; const char *n; } T[] = {{5 * 86400000LL - 4000000, "week"}, {9 * 3600000LL, "raceday"}, {754000, "hour"}, {290000, "min5"}, {170000, "min3"}, {30000, "min1"}, {-5000, "race"}, {-5 * 3600000LL, "over"}};
+    for (int i = 0; i < 8; i++) { now = r2.next.at * 1000 - T[i].left; run(1500, 3); save(T[i].n); if (i == 6) stat("race day", 6000); }
 
     // the plan and the touch gestures
     now = days_from_civil(2026, 12, 24) * 86400000LL;
@@ -247,7 +247,7 @@ int main(int c, char **v) {
         for (int p = 0; p < P_PAGES; p++) { app_show(p, up); if (p == P_REPLAY) { for (int e = 0; e < race.nev; e++) { app_seek(race.ev[e].t / (float)race.t_end + 0.0005f); run(1500, 0); } } else run(22000, 0); snprintf(nm, sizeof nm, "l%d_%d", l, p); save(nm); }
         app_init(&r2, &season, up);
         int64_t keep = now;
-        for (int i = 0; i < 5; i++) { now = r2.next.at * 1000 - T[i].left; app_show(P_COUNT, up); run(100, 0); }
+        for (int i = 0; i < 8; i++) { now = r2.next.at * 1000 - T[i].left; app_show(P_COUNT, up); run(100, 0); }
         now = keep;
         for (int i = 0; i < 12; i++) {
             app_init(&race, &season, up); run(100, 0); menu_home(); pull();

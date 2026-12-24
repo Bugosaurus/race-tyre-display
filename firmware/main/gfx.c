@@ -1,5 +1,6 @@
 #include "gfx.h"
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 void (*gfx_breathe)(void);
@@ -10,7 +11,7 @@ static const uint8_t *s_file;
 static const font_t *s_fonts;
 static uint32_t s_nfonts;
 
-enum { DISC, LINE, ARC, TEXT, STROKE, BOX, TRI };
+enum { DISC, LINE, ARC, TEXT, STROKE, BOX, TRI, CLOTH, GLOW, LAMP, CUP };
 typedef struct {
     uint32_t hash;
     int16_t x0, y0, x1, y1;  // area it can touch, x1 and y1 excluded
@@ -28,12 +29,13 @@ static int s_top, s_bottom = SCR;
 static struct { int n; bool valid; struct { uint32_t hash; int16_t x0, y0, x1, y1; } c[MAXCMD]; } s_old[2];
 typedef struct { int x0, y0, x1, y1; } rect_t;
 
+static bool pictures(void);
 bool gfx_init(const uint8_t *f, uint32_t len) {
     if (len < 8 || memcmp(f, "RTF1", 4) || sizeof(glyph_t) != 12 || sizeof(font_t) != 24) return false;
     s_file = f;
     memcpy(&s_nfonts, f + 4, 4);
     s_fonts = (const font_t *)(f + 8);
-    return true;
+    return pictures();
 }
 void gfx_forget(void) { s_old[0].valid = s_old[1].valid = false; }
 void gfx_begin(void) { s_n = 0; s_alpha = 1; s_top = 0; s_bottom = SCR; }
@@ -200,6 +202,159 @@ static void paint_text(uint16_t *fb, const cmd_t *c, rect_t r) {
             }
     }
 }
+
+// ---------- pictures. No image files: a coarse map of brightness, one value every four pixels, is drawn out smoothly.
+// The panel knows 32 steps per colour, so the steps between are mixed with a fine dot pattern
+#define GRID 121
+static const uint8_t BAYER[64] = {0, 32, 8, 40, 2, 34, 10, 42, 48, 16, 56, 24, 50, 18, 58, 26, 12, 44, 4, 36, 14, 46, 6, 38, 60, 28, 52, 20, 62, 30, 54, 22, 3, 35, 11, 43, 1, 33, 9, 41, 51, 19, 59, 27, 49, 17, 57, 25, 15, 47, 7, 39, 13, 45, 5, 37, 63, 31, 55, 23, 61, 29, 53, 21};
+static uint8_t (*s_map)[GRID][GRID];  // three moments of the flag, then the light of the lamps. Twice the brightness
+static float s_sin[1025], s_fold[129], s_shine[257], s_asin[129];
+static uint8_t s_led[6][6];
+static int s_flag[3], s_rows[3], s_lit;
+static float step3(float a, float b, float x) { float t = (x - a) / (b - a); t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); }
+static float bell(float x, float w) { x /= w; return expf(-x * x); }
+static bool pictures(void) {
+    if (!s_map && !(s_map = calloc(4, sizeof *s_map))) return false;
+    for (int i = 0; i <= 1024; i++) s_sin[i] = sinf(i * 6.2831853f / 1024);
+    for (int i = 0; i <= 128; i++) s_fold[i] = 0.17f + 0.83f * powf(step3(-0.95f, 1.1f, (i - 64) / 45.0f), 1.35f);
+    for (int i = 0; i <= 128; i++) s_asin[i] = asinf(i / 128.0f);
+    for (int i = 0; i <= 256; i++) {  // what the polished cup mirrors, all around
+        float a = (i - 128) / 64.0f;
+        s_shine[i] = 0.07f + 0.95f * bell(a + 0.92f, 0.17f) + 0.30f * bell(a + 0.42f, 0.10f) + 0.42f * bell(a - 1.18f, 0.13f) + 0.10f * bell(a - 0.3f, 0.5f);
+    }
+    for (int y = 0; y < 6; y++) for (int x = 0; x < 6; x++) s_led[y][x] = (uint8_t)(255 * step3(3.3f, 1.2f, sqrtf((x - 3) * (x - 3) + (y - 3) * (y - 3))));
+    for (int i = 0; i < 3; i++) s_flag[i] = -1;
+    s_lit = -1;
+    return true;
+}
+static inline uint16_t dither(float r, float g, float b, int x, int y) {
+    int d = BAYER[(y & 7) * 8 + (x & 7)], R = ((int)(r * 8) + d) >> 6, G = ((int)(g * 16) + d) >> 6, B = ((int)(b * 8) + d) >> 6;
+    return (uint16_t)((R > 31 ? 31 : R) << 11 | (G > 63 ? 63 : G) << 5 | (B > 31 ? 31 : B));
+}
+static inline float wave(float x) {
+    x *= 162.97466f;
+    int i = (int)floorf(x);
+    float f = x - i;
+    i &= 1023;
+    return s_sin[i] + (s_sin[i + 1] - s_sin[i]) * f;
+}
+// Huge cloth, seen from below and from the side, light only from the upper left
+static void cloth_row(uint8_t *m, int j, const float *w) {
+    float Y = (j * 4 - 240) / 240.0f;
+    for (int i = 0; i < GRID; i++) {
+        float X = (i * 4 - 240) / 240.0f, q = X * X + Y * Y;
+        if (q < 0.0576f || q > 1.10f) { m[i] = 0; continue; }
+        float x1 = X * 0.940f + Y * 0.342f, y1 = Y * 0.940f - X * 0.342f;  // hangs across the picture
+        float z = 1 / (1 - 0.40f * x1 + 0.26f * y1), u = x1 * z, h = y1 * z;  // the far side runs away to the upper right
+        float p1 = u * 3.1f + h * 1.1f - w[0], p2 = u * 6.7f - h * 1.7f - w[1], p3 = u * 1.3f + h * 2.3f - w[2];
+        h += 0.105f * wave(p1) + 0.03f * wave(p2); u += 0.05f * wave(p3);
+        float slope = 0.72f * wave(p1 + 1.5707963f) + 0.42f * wave(p2 + 1.5707963f) + 0.22f * wave(p3 + 1.5707963f);
+        float c = 0.5f + wave(u * 7.9f + 0.6f) * wave(h * 7.9f + 0.35f) * 9;
+        c = c < 0 ? 0 : c > 1 ? 1 : c;
+        float v = 156 * step3(0.24f, 0.98f, sqrtf(q)) * (0.26f + 0.74f * step3(1.15f, -1.0f, X * 0.75f + Y * 0.65f)) * s_fold[(int)(slope * 45 + 64.5f)] * (0.07f + 0.93f * c);
+        m[i] = (uint8_t)v;
+    }
+}
+static void cloth(int k, int rows) {  // moment k, up to that row
+    int s = k % 3;
+    if (s_flag[s] != k) { s_flag[s] = k; s_rows[s] = 0; }
+    if (s_rows[s] >= rows) return;
+    double t = k * 0.24 * 0.42;  // counted in double: the display runs for months
+    float w[3] = {(float)fmod(t * 2.1, 6.283185307179586), (float)fmod(t * 3.3 - 1.3, 6.283185307179586), (float)fmod(t * 1.2, 6.283185307179586)};
+    for (; s_rows[s] < rows; s_rows[s]++) cloth_row(s_map[s][s_rows[s]], s_rows[s], w);
+}
+void gfx_flag(int64_t ms, float a) {
+    // sixteen pictures a second are plenty for heavy cloth. Every fourth is worked out, a few rows per frame, the others lie between
+    int64_t q = ms / 60;
+    int k = (int)(q / 4 % 1500000000), part = (int)(q % 4);
+    cloth(k, GRID); cloth(k + 1, GRID); cloth(k + 2, GRID * (part + 1) / 4);
+    float was = s_alpha;
+    s_alpha *= a;
+    cmd_t *c = add(CLOTH, 0, 0, 0, SCR, SCR);
+    if (c) { c->p[0] = k & 0x7FFF; c->p[1] = part * 16; c->p[2] = k % 3; c->p[3] = (k + 1) % 3; }
+    s_alpha = was;
+}
+#define LAMP_X(i) (96 + (i) / 2 * 72)
+#define LAMP_Y(i) (230 + (i) % 2 * 68)
+void gfx_glow(int n) {
+    if (n <= 0) return;
+    if (n != s_lit) {
+        s_lit = n;
+        for (int j = 0; j < GRID; j++) for (int i = 0; i < GRID; i++) {
+            float v = 0;
+            for (int k = 0; k < n * 2; k++) { float dx = i * 4 - LAMP_X(k), dy = j * 4 - LAMP_Y(k), l = sqrtf(dx * dx + dy * dy); v += 34 * expf(l / -34) + 9 * expf(l / -120); }
+            s_map[3][j][i] = (uint8_t)fminf(255, v * 2);
+        }
+    }
+    cmd_t *c = add(GLOW, 0, 0, 0, SCR, SCR);
+    if (c) { c->p[0] = n; c->p[2] = c->p[3] = 3; }
+}
+void gfx_lamp(int i, bool on) {
+    cmd_t *c = add(LAMP, on, LAMP_X(i) - 29, LAMP_Y(i) - 29, LAMP_X(i) + 30, LAMP_Y(i) + 30);
+    if (c) { c->p[0] = LAMP_X(i); c->p[1] = LAMP_Y(i); }
+}
+#define CUP_S 0.76f
+void gfx_cup(float x, float y, float turn) {
+    cmd_t *c = add(CUP, 0, x - 24, y, x + 24, y + 98);
+    if (c) { c->p[0] = (int16_t)x; c->p[1] = (int16_t)y; c->p[2] = (int16_t)lrintf(turn * 64); }
+}
+static void paint_map(uint16_t *fb, const cmd_t *c, rect_t r) {
+    const uint8_t (*A)[GRID] = (const void *)s_map[c->p[2]], (*B)[GRID] = (const void *)s_map[c->p[3]];
+    int m = c->p[1], n[GRID], i0 = r.x0 >> 2, i1 = ((r.x1 - 1) >> 2) + 1;
+    for (int y = r.y0; y < r.y1; y++) {
+        int j = y >> 2, f = y & 3;
+        for (int i = i0; i <= i1; i++) n[i] = (((A[j][i] * (64 - m) + B[j][i] * m) * (4 - f) + (A[j + 1][i] * (64 - m) + B[j + 1][i] * m) * f) * c->alpha) >> 5;
+        const uint8_t *d = &BAYER[(y & 7) * 8];
+        uint16_t *o = &fb[y * SCR];
+        for (int i = i0; i < i1; i++) {
+            if (!(n[i] | n[i + 1])) continue;
+            int x = i * 4 > r.x0 ? i * 4 : r.x0, e = i * 4 + 4 < r.x1 ? i * 4 + 4 : r.x1;
+            for (; x < e; x++) {
+                int k = x & 3, v = (((n[i] * (4 - k) + n[i + 1] * k) >> 8) + d[x & 7]) >> 6;
+                if (v > 31) v = 31;
+                o[x] = c->type == GLOW ? v << 11 : v << 11 | v << 6 | v;
+            }
+        }
+    }
+}
+static void paint_lamp(uint16_t *fb, const cmd_t *c, rect_t r) {  // a field of small LEDs, as on the real thing
+    for (int y = r.y0; y < r.y1; y++) for (int x = r.x0; x < r.x1; x++) {
+        int dx = x - c->p[0], dy = y - c->p[1], d2 = dx * dx + dy * dy;
+        if (d2 > 812) continue;
+        float led = s_led[(dy + 33) % 6][(dx + 33) % 6] / 255.0f, a = d2 < 756 ? 1 : fmaxf(0, fminf(1, 28.5f - sqrtf(d2)));
+        uint16_t col;
+        if (c->col) { float f = 1 - 0.35f * d2 / 784, f3 = f * f * f; col = dither(95 + 160 * led * f, 10 + 88 * led * f3, 6 + 64 * led * f3, x, y); }
+        else col = dither(14 + 26 * led, 6 + 4 * led, 6 + 4 * led, x, y);
+        blend(&fb[y * SCR + x], spread(col), (int)(a * c->alpha + 0.5f));
+    }
+}
+// Turned like on a lathe: half the width at each height
+static float cup_half(float y) {
+    static const float P[][2] = {{0, 27}, {2, 28}, {5, 27}, {20, 25.5f}, {38, 21}, {52, 14}, {60, 7.5f}, {66, 4}, {71, 3.2f}, {74, 6}, {77, 6}, {80, 3.2f}, {92, 3.4f}, {100, 6}, {105, 13}, {108, 19}, {109, 21}, {111, 21}, {112, 24}, {126, 24}, {127, 23}};
+    if (y <= 0) return P[0][1];
+    for (unsigned k = 1; k < sizeof P / sizeof *P; k++) if (y <= P[k][0]) return P[k - 1][1] + (P[k][1] - P[k - 1][1]) * (y - P[k - 1][0]) / (P[k][0] - P[k - 1][0]);
+    return 0;
+}
+static void paint_cup(uint16_t *fb, const cmd_t *c, rect_t r) {
+    for (int y = r.y0; y < r.y1; y++) {
+        float h = (y - c->p[1]) / CUP_S, w = cup_half(h) * CUP_S, t = (cup_half(fminf(126, h + 2)) - cup_half(h - 2)) / 8;
+        if (w <= 0) continue;
+        t = 1 - 0.8f * fmaxf(-0.5f, fminf(0.5f, t));
+        bool stone = h > 111;  // the base
+        for (int x = r.x0; x < r.x1; x++) {
+            float dx = x + 0.5f - c->p[0], in = fminf(1, w + 0.5f - fabsf(dx));
+            if (in <= 0) continue;
+            float n = fminf(1, fabsf(dx) / w), a = s_asin[(int)(n * 128)];
+            int k = (int)((dx < 0 ? -a : a) * 64 + c->p[2] + 128.5f);
+            float v = s_shine[k < 0 ? 0 : k > 256 ? 256 : k] * t;
+            if (h < 3 || (h > 73 && h < 78)) v = v * 0.7f + 0.28f;
+            if (stone) v = v * 0.35f + (h < 113 ? 0.25f : 0);
+            v *= in;
+            float q = c->alpha / 32.0f, R = fminf(1, v * 1.02f) * q, G = fminf(1, v * 0.92f + v * v * 0.12f) * q, B = fminf(1, v * 0.62f + v * v * 0.45f) * q;
+            fb[y * SCR + x] = stone ? dither(190 * R, 175 * G, 160 * B, x, y) : dither(255 * R, 214 * G, 150 * B, x, y);
+        }
+    }
+}
 static void paint(uint16_t *fb, const cmd_t *c, rect_t r) {
     if (r.x0 < c->x0) r.x0 = c->x0;
     if (r.y0 < c->y0) r.y0 = c->y0;
@@ -207,6 +362,9 @@ static void paint(uint16_t *fb, const cmd_t *c, rect_t r) {
     if (r.y1 > c->y1) r.y1 = c->y1;
     if (r.x0 >= r.x1 || r.y0 >= r.y1) return;
     if (c->type == TEXT) { paint_text(fb, c, r); return; }
+    if (c->type == CLOTH || c->type == GLOW) { paint_map(fb, c, r); return; }
+    if (c->type == LAMP) { paint_lamp(fb, c, r); return; }
+    if (c->type == CUP) { paint_cup(fb, c, r); return; }
     uint32_t fg = spread(c->col);
     float al = c->alpha;
     if (c->type == LINE) {

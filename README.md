@@ -4,7 +4,7 @@ A round touch display in a 3D printed race tyre. It counts down to the next Form
 
 ![The display](docs/pages.png)
 
-**Status: v0.6, early test version.** It builds and passes its tests on a PC, and the install page works. Wi-Fi, clock, updates and data fetching have not been tried on a board yet. The housing is still being tested and will follow.
+**Status: v0.7, early test version.** It builds and passes its tests on a PC, and the install page works. Wi-Fi, clock, updates and data fetching have not been tried on a board yet. The housing is still being tested and will follow.
 
 ## What you need
 

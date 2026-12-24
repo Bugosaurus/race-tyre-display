@@ -59,13 +59,17 @@ static int64_t next_at(void) {
     int64_t midnight = days_from_civil(R->next.y, R->next.m, R->next.d) * 86400;
     return (midnight - tz_offset(ui_rule(), midnight)) * 1000;
 }
-static void page_count(int64_t now) {
+static void lights(int n) {  // ten lamps in the dark, n columns lit
+    gfx_glow(n);
+    for (int i = 0; i < 10; i++) gfx_lamp(i, i / 2 < n);
+}
+static void page_count(int64_t up, int64_t now) {
     char name[40], when[64], b[48];
     if (!R->next.valid) { mid(ui_text(T_noDate), C, 2, INK, 700); return; }
     int64_t at = next_at(), ms = at - now, from = last_at() + 13 * 3600000LL;
     bool timed = R->next.timed;
     place(R->next.name, name, sizeof name);
-    if (ms <= 0 && ms > -3 * 3600000LL) { ring(RED, 4); mid("RACE", C - 58, 4, RED, 700); mid("DAY", C + 52, 4, INK, 700); mid(name, 372, 1, DIM, 500); return; }
+    if (ms <= 0 && ms > -3 * 3600000LL) { gfx_flag(up, 0.85f); ring(RED, 4); mid("RACE", C - 58, 4, RED, 700); mid("DAY", C + 52, 4, INK, 700); mid(name, 372, 1, DIM, 500); return; }
     if (ms <= 0) { ring(TRACK, 3); mid(ui_text(T_raceOver), C - 10, 2, DIM, 700); mid(name, C + 40, 1, DIM, 500); return; }
     civil_t t = tz_civil(at / 1000 + tz_offset(ui_rule(), at / 1000));
     ui_date(when, sizeof when, t.y, t.m, t.d);
@@ -73,6 +77,14 @@ static void page_count(int64_t now) {
     int n = (int)strlen(when);
     snprintf(when + n, sizeof when - n, " · %.20s", b);
     int days = (int)(ms / DAY), hrs = (int)(ms % DAY / 3600000), min = (int)(ms % 3600000 / 60000), sec = (int)(ms % 60000 / 1000);
+    if (timed && ms <= 300000) {  // last five minutes: every minute another column lights up, at zero they all go out
+        lights(5 - (int)((ms - 1) / 60000));
+        snprintf(b, sizeof b, "%02d:%02d", min, sec);
+        mid("LIGHTS OUT IN", 86, 1, RED, 500);
+        mid(b, 146, 3, INK, 700);
+        mid(name, 382, 2, INK, 700);
+        return;
+    }
     bool week = false;
     ring(TRACK, 3);
     if (ms > 7 * DAY || !timed) {
@@ -198,13 +210,6 @@ static void page_podium(float e) {
         gfx_alpha(1);
     } else list(Q->nresult - 3, e - 9000 - FADE, get_result);
 }
-static void trophy(float x, float y, uint16_t col) {  // 62 high, y is its top
-    for (int s = -1; s <= 1; s += 2) gfx_arc(x + s * 20, y + 16, 11, 4, 0, 1, col);
-    gfx_box(x - 21, y, 42, 26, 3, col);
-    gfx_disc(x, y + 24, 21, col);
-    gfx_box(x - 3.5f, y + 42, 7, 14, 0, col);
-    gfx_box(x - 16, y + 54, 32, 8, 3, col);
-}
 static void page_wm(float e) {
     char b[64];
     if (!R->ntop) { mid(ui_text(T_noStandings), C, 2, INK, 700); return; }
@@ -215,13 +220,13 @@ static void page_wm(float e) {
     if (sw < 1) {
         float p = in_out(clamp01(e / 2500));
         uint16_t c = over ? GOLD : RED;
-        float dy = over ? 32 : 0;  // the champion gets a trophy, the text makes room for it
-        if (over) trophy(C, 84, mix(GOLD, 1 - in_out(sw)));
+        float dy = over ? 42 : 0;  // the champion gets a trophy, the text makes room for it
         gfx_alpha(1 - in_out(sw));
+        if (over) gfx_cup(C, 72, sinf(e / 4200) * 0.19f);  // the lights wander slowly round it
         arc(p, c, 5);
         if (over) tf(b, sizeof b, T_champion, "yd", R->st_season); else tf(b, sizeof b, T_leader, "rd", R->st_round);
         mid(b, 142 + dy + (over ? 8 : 0), 1, over ? GOLD : DIM, 500);
-        mid(l->c, 240 + dy, 4, INK, 700);
+        mid(l->c, 240 + dy + (over ? 2 : 0), 4, INK, 700);
         tf(b, sizeof b, T_ptsWins, "pdwd", (int)lroundf(l->pts * p), l->wins);
         mid(b, 334 + dy - (over ? 6 : 0), 1, INK, 500);
         gfx_alpha(1);
@@ -239,7 +244,7 @@ static void page_wm(float e) {
 // ---------- replay: red is the lead, yellow means something happens
 static struct {
     float rt, speed, sc;
-    int cap, pass, rank[MAX_CARS];
+    int cap, pass, past, place, rank[MAX_CARS];  // pass: who overtakes, past: whom, place: the place it is worth
     bool ranked;
     int64_t cap_at, pass_at, last_pass, intro_until, finished;
     struct { float size, f, v, glow, lead; bool seen; } v[MAX_CARS];
@@ -285,10 +290,10 @@ static void page_replay(int64_t up, float dt) {
     char b[64], c[64];
     if (up < P.intro_until) {
         int64_t iw = up - (P.intro_until - 3200);
-        place(Q->last.name, b, sizeof b); mid(b, 126, 1, INK, 700);
-        race_date(b, sizeof b); mid(b, 163, 0, DIM, 500);
-        for (int j = 0; j < 5; j++) gfx_disc(C - 80 + j * 40, C, 14, iw <= 2600 && j < iw / 450 ? RED : RGB(42, 11, 9));
-        ring(TRACK, 3);
+        lights(iw > 2600 ? 0 : iw >= 2250 ? 5 : (int)(iw / 450));
+        place(Q->last.name, b, sizeof b); mid(b, 118, 1, INK, 700);
+        race_date(b, sizeof b); mid(b, 155, 0, DIM, 500);
+        if (iw > 2600) ring(mix(TRACK, in_out(clamp01((iw - 2600) / 600.0f))), 3);  // comes up when the lights are out
         return;
     }
     ui_safe = 146;  // names run inside the ring here
@@ -297,7 +302,8 @@ static void page_replay(int64_t up, float dt) {
     float k60 = dt * 0.06f, slow = 0;  // 1 at 60 frames per second
     for (int i = 0; i < Q->nev; i++) { float d = (P.rt - Q->ev[i].t) / (Q->t_end * 0.035f); if (fabsf(d) < 3) slow = fmaxf(slow, expf(-d * d)); }
     P.speed = lerp(P.speed, fmaxf(0.03f, in_out(clamp01((up - P.intro_until) / 3000.0f))) * (1 - 0.55f * slow), 0.015f * k60);
-    if (P.rt < Q->t_end) P.rt = fminf(Q->t_end, P.rt + dt * (Q->t_end / SECONDS[SET.speed]) * P.speed);
+    float rate = Q->t_end / SECONDS[SET.speed] * P.speed;  // race time per ms
+    if (P.rt < Q->t_end) P.rt = fminf(Q->t_end, P.rt + dt * rate);
     if (P.rt >= Q->t_end && P.finished < 0) P.finished = up;
 
     pos_t s[MAX_CARS];
@@ -315,25 +321,35 @@ static void page_replay(int64_t up, float dt) {
     if (lap > Q->laps) lap = Q->laps;
     bool sc = Q->neutral[lap] && !L.done;
 
-    // at most one overtake at a time, with calm gaps between them
+    // overtakes are announced in the middle: one at a time, with calm gaps, and never into another message
+    const float HOLD = 4200, IN = 900, TOLD = 3400;
+    bool calm = P.cap < 0 || up - P.cap_at > HOLD + IN;
+    for (int i = 0; i < Q->nev; i++) calm &= Q->ev[i].t <= P.rt || Q->ev[i].t > P.rt + rate * TOLD * 1.2f;
     int alive[MAX_CARS], na = 0, rank[MAX_CARS];
     for (int i = 0; i < n; i++) rank[i] = -1;
     for (int i = 0; i < n; i++) if (!s[i].out && !s[i].done) { rank[s[i].i] = na; alive[na++] = i; }
-    if (P.ranked && lap > 1 && !sc && up - P.last_pass > 5000)
+    if (P.ranked && lap > 1 && !sc && calm && up - P.last_pass > 8000)
         for (int j = 1; j + 1 < na; j++) {
             const pos_t *me = &s[alive[j]], *other = &s[alive[j + 1]];
             int was = P.rank[me->i];
+            if (j > 9 && strcmp(Q->car[me->i].c, SET.fav)) continue;  // the points, and the favourite wherever it drives
             if (was < 0 || j >= was || P.rank[other->i] != j || in_pit(me) || in_pit(other)) continue;
-            P.pass = me->i; P.pass_at = P.last_pass = up;
+            P.pass = me->i; P.past = other->i; P.place = j + 1; P.pass_at = P.last_pass = up;
             break;
         }
     memcpy(P.rank, rank, sizeof rank);
     P.ranked = true;
-    if (P.pass >= 0 && up - P.pass_at > 2600) P.pass = -1;
+    if (P.pass >= 0 && up - P.pass_at > TOLD) P.pass = -1;
 
     P.sc = lerp(P.sc, sc ? 1 : 0, 0.03f * k60);
-    float m = roundf(0.35f * P.sc * 24) / 24;
-    ring(RGB((int)lerp(29, 255, m), (int)lerp(29, 212, m), (int)lerp(31, 0, m)), 3);
+    if (P.finished >= 0) gfx_flag(up, in_out(clamp01((up - P.finished) / 1800.0f)));
+    if (P.sc > 0.02f) {  // safety car: the ring breathes in yellow like the lights on its roof
+        float beat = 0.5f - 0.5f * cosf(up / 60 * 60 % 1500 / 1500.0f * 6.2831853f), on = P.sc * (0.28f + 0.72f * beat * beat);
+        gfx_alpha(on * 0.10f); ring(YEL, 28);
+        gfx_alpha(on * 0.22f); ring(YEL, 14);
+        gfx_alpha(1);
+        ring(RGB((int)lerp(29, 255, on), (int)lerp(29, 212, on), (int)lerp(31, 0, on)), 3 + 3 * roundf(P.sc * 4) / 4);
+    } else ring(TRACK, 3);
     gfx_line(C, C - RING - 10, C, C - RING + 6, 2, RGB(90, 88, 83));
 
     int fav = -1;  // place in the order
@@ -394,18 +410,28 @@ static void page_replay(int64_t up, float dt) {
 
     // centre: either the key moment or the top three, never both
     for (int j = Q->nev - 1; j >= 0; j--) if (P.rt >= Q->ev[j].t) { if (j != P.cap) { P.cap = j; P.cap_at = up; } break; }
-    const float HOLD = 4200, IN = 900;
     float age = up - P.cap_at;
     place(Q->last.name, b, sizeof b); mid(b, 118, 1, INK, 700);
     if (L.done) mid(ui_text(T_finish), 153, 1, INK, 500);
-    else { tf(b, sizeof b, T_lap, "adbd", lap, Q->laps); mid(b, 153, 1, DIM, 500); }
+    else { tf(b, sizeof b, T_lap, "adbd", lap, Q->laps); mid(b, 153, 1, sc ? YEL : DIM, 500); }
     if (P.cap >= 0 && age < HOLD) {
         caption(&Q->ev[P.cap], b, c, sizeof b);
         gfx_alpha(in_out(clamp01(age / IN)) * (1 - in_out(clamp01((age - (HOLD - IN)) / IN))));
         mid(b, C + 10, 2, INK, 700);
         if (c[0]) mid(c, C + 55, 1, DIM, 500);
     } else {
-        gfx_alpha(P.cap >= 0 ? in_out(clamp01((age - HOLD) / IN)) : 1);
+        float told = 0;  // 0 the top three, 1 the overtake
+        if (P.pass >= 0) { float t = up - P.pass_at; told = in_out(clamp01(t / 700)) * (1 - in_out(clamp01((t - (TOLD - 700)) / 700))); }
+        if (told > 0.5f) {
+            gfx_alpha(told * 2 - 1);
+            const char *who = Q->car[P.pass].c;
+            snprintf(b, sizeof b, "P%d", P.place);
+            float w1 = gfx_text_width(700, 36, b), w2 = gfx_text_width(700, 60, who), x = C - (w1 + 14 + w2) / 2;
+            gfx_text(700, 36, x, C + 7, LEFT, b, YEL);
+            gfx_text(700, 60, x + w1 + 14, C, LEFT, who, !strcmp(who, SET.fav) ? SKY : INK);
+            mid(tf(b, sizeof b, T_passes, "xs", Q->car[P.past].c), C + 56, 1, DIM, 500);
+        }
+        gfx_alpha((P.cap >= 0 ? in_out(clamp01((age - HOLD) / IN)) : 1) * clamp01(1 - told * 2));
         int fk = -1, k = 0;  // place of the favourite among those still running
         for (int j = 0; j < n; j++) { if (s[j].out) continue; if (j == fav) fk = k; k++; }
         bool gone = fav >= 0 && s[fav].out && Q->car[s[fav].i].laps, four = gone || fk > 2;  // a fourth line, only while it is not in the top three
@@ -614,7 +640,7 @@ float app_frame(int64_t real, int64_t now, touch_t t) {
     }
     float e = up - A.start, len = automatic && !A.night ? page_len() : 0;
     if (page == P_REPLAY) len = P.finished >= 0 ? e + 8000 - (up - P.finished) : 0;
-    if (page == P_COUNT) page_count(now);
+    if (page == P_COUNT) page_count(up, now);
     else if (page == P_PODIUM) page_podium(e);
     else if (page == P_WM) page_wm(e);
     else page_replay(up, dt);

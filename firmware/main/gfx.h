@@ -15,6 +15,11 @@ void gfx_line(float x0, float y0, float x1, float y1, float w, uint16_t col);
 void gfx_stroke(float x0, float y0, float x1, float y1, float w, uint16_t col);  // a line with round ends
 void gfx_box(float x, float y, float w, float h, float r, uint16_t col);           // round corners
 void gfx_tri(float x0, float y0, float x1, float y1, float x2, float y2, uint16_t col);
+// Pictures worked out on the device. They cover what is below, so they come first
+void gfx_flag(int64_t ms, float a);              // chequered flag in slow wind, dark in the middle
+void gfx_glow(int n);                            // red light of the first n columns of start lights
+void gfx_lamp(int i, bool on);                   // one of the ten start lights: column i / 2, upper or lower
+void gfx_cup(float x, float y, float turn);      // the trophy, 97 high, x is its middle. turn moves the lights on it
 void gfx_clip(int y0, int y1);  // only between these lines, for everything that follows
 int gfx_count(void);            // number of shapes in this frame, 256 is the limit
 void gfx_arc(float cx, float cy, float r, float w, float from, float to, uint16_t col);  // turns, clockwise from the top
