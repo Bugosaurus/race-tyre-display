@@ -28,7 +28,7 @@ jobs:
           path: firmware
           command: idf.py build && idf.py size && cd build && esptool.py --chip esp32s3 merge_bin -o race-tyre-v${{ steps.v.outputs.version }}.bin @flash_args
       - name: Files for updates over the air
-        run: mkdir -p ota && cp firmware/build/race_tyre.bin ota/race-tyre.bin && cp firmware/version.txt ota/version.txt
+        run: mkdir -p ota && cp firmware/build/race_tyre.bin ota/race-tyre-v${{ steps.v.outputs.version }}-update.bin && cp firmware/version.txt ota/version.txt
       - uses: actions/upload-artifact@v4
         with:
           name: race-tyre-v${{ steps.v.outputs.version }}
@@ -36,7 +36,7 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: ota
+          name: race-tyre-v${{ steps.v.outputs.version }}-update
           path: ota
           if-no-files-found: error
   # Devices only look at published releases. This runs only when someone starts it by hand and ticks the box.
@@ -52,4 +52,4 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           V: ${{ needs.build.outputs.version }}
-        run: gh release create "v$V" files/ota/version.txt files/ota/race-tyre.bin "files/race-tyre-v$V/race-tyre-v$V.bin" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "v$V" --latest --generate-notes
+        run: gh release create "v$V" "files/race-tyre-v$V-update/version.txt" "files/race-tyre-v$V-update/race-tyre-v$V-update.bin" "files/race-tyre-v$V/race-tyre-v$V.bin" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "v$V" --latest --generate-notes

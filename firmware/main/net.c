@@ -31,7 +31,7 @@
 #include "sys.h"
 
 static const char *TAG = "net";
-#define UPDATE_URL "https://github.com/Bugosaurus/race-tyre-display/releases/latest/download/"  // version.txt and race-tyre.bin
+#define UPDATE_URL "https://github.com/Bugosaurus/race-tyre-display/releases/latest/download/"  // version.txt and race-tyre-v<version>-update.bin
 #define NTP_SERVER "pool.ntp.org"
 static nvs_handle_t s_nvs;
 static int64_t ms(void) { return esp_timer_get_time() / 1000; }
@@ -190,7 +190,9 @@ static bool ask_version(char *out, size_t cap) {
     return true;
 }
 static bool load_update(void) {
-    esp_http_client_config_t c = {.url = UPDATE_URL "race-tyre.bin", .keep_alive_enable = true, HTTP_BASICS};
+    char url[160];
+    snprintf(url, sizeof url, UPDATE_URL "race-tyre-v%s-update.bin", u_version);
+    esp_http_client_config_t c = {.url = url, .keep_alive_enable = true, HTTP_BASICS};
     esp_https_ota_config_t o = {.http_config = &c};
     esp_https_ota_handle_t h = NULL;
     esp_app_desc_t d;

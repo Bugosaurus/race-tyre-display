@@ -4,7 +4,7 @@ A round touch display in a 3D printed race tyre. It counts down to the next Form
 
 ![The display](docs/pages.png)
 
-**Status: v0.4, early test version.** It builds and passes its tests on a PC. Wi-Fi, clock, updates and data fetching have not been tried on a board yet. The housing is still being tested and will follow.
+**Status: v0.4.1, early test version.** It builds and passes its tests on a PC. Wi-Fi, clock, updates and data fetching have not been tried on a board yet. The housing is still being tested and will follow.
 
 ## What you need
 
@@ -15,7 +15,7 @@ No account, no key, no server of your own.
 
 ## Install
 
-1. Download `race-tyre-v….bin` from [Releases](../../releases). The first release follows once v0.4 has run on a board. Until then the file is under [Actions](../../actions), "Build firmware" (needs a GitHub login).
+1. Download `race-tyre-v….bin` from [Releases](../../releases), not the one ending in `-update`: that is for displays that already run. The first release follows once v0.4.1 has run on a board. Until then the file is under [Actions](../../actions), "Build firmware" (needs a GitHub login).
 2. Open <https://espressif.github.io/esptool-js/> in Chrome or Edge and connect the board.
 3. Erase the flash, then write the file to address `0x0`.
 4. Swipe down on the display and choose your Wi-Fi.

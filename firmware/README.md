@@ -10,7 +10,7 @@ Countdown, replay, podium and standings on a round touch display. ESP-IDF 5.3.2,
 - The race data comes from `data/` of this repository, about four times a day and every 15 to 20 minutes after a race until the result is there. It is stored on the device, so everything works without Wi-Fi too. "Last fetched" is on the page of the data source. OpenF1 can be chosen, but has no data yet.
 
 **Updates**
-- The device asks once a day for `version.txt` of the latest release of `Bugosaurus/race-tyre-display`. If it is newer, it loads `race-tyre.bin` in the background and restarts between 3 and 5 in the morning. Under Device, Software this can be switched off or started by hand.
+- The device asks once a day for `version.txt` of the latest release of `Bugosaurus/race-tyre-display`. If it is newer, it loads `race-tyre-v<version>-update.bin` in the background and restarts between 3 and 5 in the morning. Under Device, Software this can be switched off or started by hand.
 - A new version is only kept after it has run for 30 seconds and found the Wi-Fi again. If it crashes before that, the next start goes back to the old one.
 - To publish: raise `version.txt`, push, then start the workflow by hand with the box "Publish" ticked.
 
