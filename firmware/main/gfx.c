@@ -208,6 +208,8 @@ static void paint_text(uint16_t *fb, const cmd_t *c, rect_t r) {
 #define GRID 121
 static const uint8_t BAYER[64] = {0, 32, 8, 40, 2, 34, 10, 42, 48, 16, 56, 24, 50, 18, 58, 26, 12, 44, 4, 36, 14, 46, 6, 38, 60, 28, 52, 20, 62, 30, 54, 22, 3, 35, 11, 43, 1, 33, 9, 41, 51, 19, 59, 27, 49, 17, 57, 25, 15, 47, 7, 39, 13, 45, 5, 37, 63, 31, 55, 23, 61, 29, 53, 21};
 static uint8_t (*s_map)[GRID][GRID];  // three moments of the flag, then the light of the lamps. Twice the brightness
+typedef struct { int16_t u, h; uint8_t light; } spot_t;  // where a point of the map lies on the cloth, in 1/4096, and how much light falls there
+static spot_t (*s_spot)[GRID];
 static float s_sin[1025], s_fold[129], s_shine[257], s_asin[129];
 static uint8_t s_led[6][6];
 static int s_flag[3], s_rows[3], s_lit;
@@ -215,6 +217,14 @@ static float step3(float a, float b, float x) { float t = (x - a) / (b - a); t =
 static float bell(float x, float w) { x /= w; return expf(-x * x); }
 static bool pictures(void) {
     if (!s_map && !(s_map = calloc(4, sizeof *s_map))) return false;
+    if (!s_spot && !(s_spot = calloc(GRID, sizeof *s_spot))) return false;
+    for (int j = 0; j < GRID; j++) for (int i = 0; i < GRID; i++) {
+        float X = (i * 4 - 240) / 240.0f, Y = (j * 4 - 240) / 240.0f, q = X * X + Y * Y;
+        if (q < 0.0576f || q > 1.06f) continue;  // black in the middle, and nothing to see outside the circle
+        float x1 = X * 0.940f + Y * 0.342f, y1 = Y * 0.940f - X * 0.342f;  // hangs across the picture
+        float z = 1 / (1 - 0.40f * x1 + 0.26f * y1);  // the far side runs away to the upper right
+        s_spot[j][i] = (spot_t){(int16_t)lrintf(x1 * z * 4096), (int16_t)lrintf(y1 * z * 4096), (uint8_t)(156 * step3(0.24f, 0.98f, sqrtf(q)) * (0.26f + 0.74f * step3(1.15f, -1.0f, X * 0.75f + Y * 0.65f)))};
+    }
     for (int i = 0; i <= 1024; i++) s_sin[i] = sinf(i * 6.2831853f / 1024);
     for (int i = 0; i <= 128; i++) s_fold[i] = 0.17f + 0.83f * powf(step3(-0.95f, 1.1f, (i - 64) / 45.0f), 1.35f);
     for (int i = 0; i <= 128; i++) s_asin[i] = asinf(i / 128.0f);
@@ -233,26 +243,23 @@ static inline uint16_t dither(float r, float g, float b, int x, int y) {
 }
 static inline float wave(float x) {
     x *= 162.97466f;
-    int i = (int)floorf(x);
+    int i = (int)(x + 65536) - 65536;  // rounds down, and faster than floorf
     float f = x - i;
     i &= 1023;
     return s_sin[i] + (s_sin[i + 1] - s_sin[i]) * f;
 }
 // Huge cloth, seen from below and from the side, light only from the upper left
 static void cloth_row(uint8_t *m, int j, const float *w) {
-    float Y = (j * 4 - 240) / 240.0f;
     for (int i = 0; i < GRID; i++) {
-        float X = (i * 4 - 240) / 240.0f, q = X * X + Y * Y;
-        if (q < 0.0576f || q > 1.10f) { m[i] = 0; continue; }
-        float x1 = X * 0.940f + Y * 0.342f, y1 = Y * 0.940f - X * 0.342f;  // hangs across the picture
-        float z = 1 / (1 - 0.40f * x1 + 0.26f * y1), u = x1 * z, h = y1 * z;  // the far side runs away to the upper right
+        const spot_t *o = &s_spot[j][i];
+        if (!o->light) { m[i] = 0; continue; }
+        float u = o->u * (1 / 4096.0f), h = o->h * (1 / 4096.0f);
         float p1 = u * 3.1f + h * 1.1f - w[0], p2 = u * 6.7f - h * 1.7f - w[1], p3 = u * 1.3f + h * 2.3f - w[2];
         h += 0.105f * wave(p1) + 0.03f * wave(p2); u += 0.05f * wave(p3);
         float slope = 0.72f * wave(p1 + 1.5707963f) + 0.42f * wave(p2 + 1.5707963f) + 0.22f * wave(p3 + 1.5707963f);
         float c = 0.5f + wave(u * 7.9f + 0.6f) * wave(h * 7.9f + 0.35f) * 9;
         c = c < 0 ? 0 : c > 1 ? 1 : c;
-        float v = 156 * step3(0.24f, 0.98f, sqrtf(q)) * (0.26f + 0.74f * step3(1.15f, -1.0f, X * 0.75f + Y * 0.65f)) * s_fold[(int)(slope * 45 + 64.5f)] * (0.07f + 0.93f * c);
-        m[i] = (uint8_t)v;
+        m[i] = (uint8_t)(o->light * s_fold[(int)(slope * 45 + 64.5f)] * (0.07f + 0.93f * c));
     }
 }
 static void cloth(int k, int rows) {  // moment k, up to that row
@@ -264,14 +271,18 @@ static void cloth(int k, int rows) {  // moment k, up to that row
     for (; s_rows[s] < rows; s_rows[s]++) cloth_row(s_map[s][s_rows[s]], s_rows[s], w);
 }
 void gfx_flag(int64_t ms, float a) {
-    // sixteen pictures a second are plenty for heavy cloth. Every fourth is worked out, a few rows per frame, the others lie between
-    int64_t q = ms / 60;
-    int k = (int)(q / 4 % 1500000000), part = (int)(q % 4);
-    cloth(k, GRID); cloth(k + 1, GRID); cloth(k + 2, GRID * (part + 1) / 4);
+    // four moments a second are worked out, a few rows per frame. Every frame shows its own mix of two of them,
+    // so the cloth moves exactly as often as the display does
+    int k = (int)(ms / 240 % 1500000000), part = (int)(ms % 240);
+    cloth(k, GRID); cloth(k + 1, GRID); cloth(k + 2, GRID * (part + 60) / 240 > GRID ? GRID : GRID * (part + 60) / 240);
     float was = s_alpha;
     s_alpha *= a;
-    cmd_t *c = add(CLOTH, 0, 0, 0, SCR, SCR);
-    if (c) { c->p[0] = k & 0x7FFF; c->p[1] = part * 16; c->p[2] = k % 3; c->p[3] = (k + 1) % 3; }
+    for (int y = 0; y < SCR; y += 32) {  // in bands as wide as the circle, the corners are never seen
+        float d = y < 240 ? 240 - (y + 32) : y - 240, x = sqrtf(240 * 240 - fmaxf(0, d) * fmaxf(0, d));
+        int l = (int)(240 - x) & ~3;
+        cmd_t *c = add(CLOTH, 0, l, y, SCR - l, y + 32);
+        if (c) { c->p[0] = k & 0x7FFF; c->p[1] = part * 64 / 240; c->p[2] = k % 3; c->p[3] = (k + 1) % 3; }
+    }
     s_alpha = was;
 }
 #define LAMP_X(i) (96 + (i) / 2 * 72)
@@ -300,20 +311,30 @@ void gfx_cup(float x, float y, float turn) {
 }
 static void paint_map(uint16_t *fb, const cmd_t *c, rect_t r) {
     const uint8_t (*A)[GRID] = (const void *)s_map[c->p[2]], (*B)[GRID] = (const void *)s_map[c->p[3]];
-    int m = c->p[1], n[GRID], i0 = r.x0 >> 2, i1 = ((r.x1 - 1) >> 2) + 1;
+    int m = c->p[1], n[2][GRID], i0 = r.x0 >> 2, i1 = ((r.x1 - 1) >> 2) + 1, row = -1;
+    uint16_t col[64];
+    for (int v = 0; v < 64; v++) { int q = v > 31 ? 31 : v; col[v] = (uint16_t)(c->type == GLOW ? q << 11 : q << 11 | q << 6 | q); }
     for (int y = r.y0; y < r.y1; y++) {
         int j = y >> 2, f = y & 3;
-        for (int i = i0; i <= i1; i++) n[i] = (((A[j][i] * (64 - m) + B[j][i] * m) * (4 - f) + (A[j + 1][i] * (64 - m) + B[j + 1][i] * m) * f) * c->alpha) >> 5;
+        if (j != row) {
+            row = j;
+            for (int k = 0; k < 2; k++) for (int i = i0; i <= i1; i++) n[k][i] = (A[j + k][i] * (64 - m) + B[j + k][i] * m) * c->alpha;
+        }
         const uint8_t *d = &BAYER[(y & 7) * 8];
         uint16_t *o = &fb[y * SCR];
+        int b = (n[0][i0] * (4 - f) + n[1][i0] * f) >> 5;
         for (int i = i0; i < i1; i++) {
-            if (!(n[i] | n[i + 1])) continue;
-            int x = i * 4 > r.x0 ? i * 4 : r.x0, e = i * 4 + 4 < r.x1 ? i * 4 + 4 : r.x1;
-            for (; x < e; x++) {
-                int k = x & 3, v = (((n[i] * (4 - k) + n[i + 1] * k) >> 8) + d[x & 7]) >> 6;
-                if (v > 31) v = 31;
-                o[x] = c->type == GLOW ? v << 11 : v << 11 | v << 6 | v;
-            }
+            int a = b;
+            b = (n[0][i + 1] * (4 - f) + n[1][i + 1] * f) >> 5;
+            if (!(a | b)) continue;
+            int x = i * 4, v = a * 4, s = b - a;
+            const uint8_t *e = d + (x & 4);
+            if (x >= r.x0 && x + 4 <= r.x1) {
+                o[x] = col[((v >> 8) + e[0]) >> 6]; v += s;
+                o[x + 1] = col[((v >> 8) + e[1]) >> 6]; v += s;
+                o[x + 2] = col[((v >> 8) + e[2]) >> 6]; v += s;
+                o[x + 3] = col[((v >> 8) + e[3]) >> 6];
+            } else for (int k = 0; k < 4; k++, v += s) if (x + k >= r.x0 && x + k < r.x1) o[x + k] = col[((v >> 8) + e[k]) >> 6];
         }
     }
 }
@@ -474,14 +495,15 @@ int gfx_flush(int b, uint16_t *fb) {
         for (int j = 0; j < s_old[b].n; j++)
             if (!kept[j]) dirty((rect_t){s_old[b].c[j].x0, s_old[b].c[j].y0, s_old[b].c[j].x1, s_old[b].c[j].y1});
     }
-    int total = 0;
+    int total = 0, all = 0;
+    for (int k = 0; k < s_nr; k++) all += area(s_r[k]);
     for (int k = 0; k < s_nr; k++)
         for (int y = s_r[k].y0; y < s_r[k].y1; y += 16) {  // strips keep the work in the cache
             rect_t r = {s_r[k].x0, y, s_r[k].x1, y + 16 < s_r[k].y1 ? y + 16 : s_r[k].y1};
             for (int j = r.y0; j < r.y1; j++) memset(&fb[j * SCR + r.x0], 0, (r.x1 - r.x0) * 2);
             for (int i = 0; i < s_n; i++) paint(fb, &s_now[i], r);
             total += area(r);
-            if (gfx_breathe && area(s_r[k]) > 40000) gfx_breathe();
+            if (gfx_breathe && all > 40000) gfx_breathe();
         }
     s_old[b].n = s_n;
     s_old[b].valid = true;
