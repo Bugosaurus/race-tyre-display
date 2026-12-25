@@ -344,11 +344,8 @@ static void page_replay(int64_t up, float dt) {
     P.sc = lerp(P.sc, sc ? 1 : 0, 0.03f * k60);
     if (P.finished >= 0) gfx_flag(up, in_out(clamp01((up - P.finished) / 1800.0f)));
     if (P.sc > 0.02f) {  // safety car: the ring breathes in yellow like the lights on its roof
-        float beat = 0.5f - 0.5f * cosf(up / 60 * 60 % 1500 / 1500.0f * 6.2831853f), on = P.sc * (0.28f + 0.72f * beat * beat);
-        gfx_alpha(on * 0.10f); ring(YEL, 28);
-        gfx_alpha(on * 0.22f); ring(YEL, 14);
-        gfx_alpha(1);
-        ring(RGB((int)lerp(29, 255, on), (int)lerp(29, 212, on), (int)lerp(31, 0, on)), 3 + 3 * roundf(P.sc * 4) / 4);
+        float beat = 0.5f - 0.5f * cosf(up % 1500 / 1500.0f * 6.2831853f);
+        gfx_halo(P.sc * (0.28f + 0.72f * beat * beat));
     } else ring(TRACK, 3);
     gfx_line(C, C - RING - 10, C, C - RING + 6, 2, RGB(90, 88, 83));
 

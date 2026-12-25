@@ -20,5 +20,5 @@ Countdown, replay, podium and standings on a round touch display. ESP-IDF 5.3.2,
 
 The Wi-Fi password is stored on the device without encryption, as on most small devices. "Factory reset" removes it.
 
-Font: Barlow Condensed, SIL Open Font License (`assets/BarlowCondensed-LICENSE.txt`).
+Fonts: Barlow Condensed, Noto Sans CJK, DejaVu Sans Condensed, licences in `assets/`. The texts of all twelve languages are in `tools/texts.json`; `tools/make_texts.py` turns them into `texts.h` and the pictures of the letters.
 Data: Jolpica F1 API (jolpi.ca), CC BY-NC-SA 4.0, modified. Unofficial fan project, not associated with Formula 1.

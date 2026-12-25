@@ -10,15 +10,18 @@ typedef struct { uint16_t weight, size, nglyph, nkern; uint32_t glyphs, kerns, p
 static const uint8_t *s_file;
 static const font_t *s_fonts;
 static uint32_t s_nfonts;
+static const uint8_t *s_more;  // the second file, same format
+static uint32_t s_nmore;
+int gfx_missing;
 
-enum { DISC, LINE, ARC, TEXT, STROKE, BOX, TRI, CLOTH, GLOW, LAMP, CUP };
+enum { DISC, LINE, ARC, TEXT, STROKE, BOX, TRI, CLOTH, GLOW, LAMP, CUP, HALO };
 typedef struct {
     uint32_t hash;
     int16_t x0, y0, x1, y1;  // area it can touch, x1 and y1 excluded
     uint8_t type, alpha, font;
     uint16_t col;
     int16_t p[7];  // places in 1/8 pixel
-    char s[44];
+    char s[60];
 } cmd_t;
 #define MAXCMD 256
 #define MAXRECT 64
@@ -36,6 +39,12 @@ bool gfx_init(const uint8_t *f, uint32_t len) {
     memcpy(&s_nfonts, f + 4, 4);
     s_fonts = (const font_t *)(f + 8);
     return pictures();
+}
+bool gfx_more(const uint8_t *f, uint32_t len) {
+    if (len < 8 || memcmp(f, "RTF1", 4)) return false;
+    s_more = f;
+    memcpy(&s_nmore, f + 4, 4);
+    return true;
 }
 void gfx_forget(void) { s_old[0].valid = s_old[1].valid = false; }
 void gfx_begin(void) { s_n = 0; s_alpha = 1; s_top = 0; s_bottom = SCR; }
@@ -117,8 +126,8 @@ static unsigned next_cp(const char **s) {
     while (more-- && ((unsigned char)**s & 0xC0) == 0x80) c = c << 6 | ((unsigned char)*(*s)++ & 0x3F);
     return c;
 }
-static const glyph_t *glyph(const font_t *f, unsigned cp) {
-    const glyph_t *g = (const glyph_t *)(s_file + f->glyphs);
+static const glyph_t *glyph(const uint8_t *file, const font_t *f, unsigned cp) {
+    const glyph_t *g = (const glyph_t *)(file + f->glyphs);
     int lo = 0, hi = f->nglyph - 1;
     while (lo <= hi) {
         int m = (lo + hi) / 2;
@@ -139,12 +148,25 @@ static int kern(const font_t *f, unsigned a, unsigned b) {
     }
     return 0;
 }
+// The letter and the pictures it belongs to. NULL if no file has it
+static const glyph_t *find(const font_t *f, unsigned cp, const uint8_t **px) {
+    const glyph_t *g = glyph(s_file, f, cp);
+    if (g) { *px = s_file + f->px; return g; }
+    for (uint32_t i = 0; i < s_nmore; i++) {
+        const font_t *m = (const font_t *)(s_more + 8) + i;
+        if (m->weight != f->weight || m->size != f->size) continue;
+        if ((g = glyph(s_more, m, cp))) { *px = s_more + m->px; return g; }
+    }
+    gfx_missing++;
+    return NULL;
+}
 static int width64(const font_t *f, const char *s) {
     int w = 0;
     unsigned prev = 0;
+    const uint8_t *px;
     while (*s) {
         unsigned cp = next_cp(&s);
-        const glyph_t *g = glyph(f, cp);
+        const glyph_t *g = find(f, cp, &px);
         if (!g) continue;
         w += g->adv + (prev ? kern(f, prev, cp) : 0);
         prev = cp;
@@ -163,7 +185,7 @@ void gfx_text(int weight, int size, float x, float y, align_t al, const char *s,
     c->p[0] = q(x); c->p[1] = q(base);
     strncpy(c->s, s, sizeof c->s - 1);
     int n = (int)strlen(c->s);  // never cut a letter in half
-    if (s[n]) { while (n && ((unsigned char)c->s[n - 1] & 0xC0) == 0x80) c->s[--n] = 0; if (n && (unsigned char)c->s[n - 1] >= 0xC0) c->s[--n] = 0; }
+    if (s[n]) { gfx_missing++; while (n && ((unsigned char)c->s[n - 1] & 0xC0) == 0x80) c->s[--n] = 0; if (n && (unsigned char)c->s[n - 1] >= 0xC0) c->s[--n] = 0; }
 }
 
 static inline void blend(uint16_t *p, uint32_t fg, int a) {  // a 0..32
@@ -175,13 +197,13 @@ static inline uint32_t spread(uint16_t c) { return (c | (uint32_t)c << 16) & 0x0
 
 static void paint_text(uint16_t *fb, const cmd_t *c, rect_t r) {
     const font_t *f = &s_fonts[c->font];
-    const uint8_t *px = s_file + f->px;
+    const uint8_t *px;
     uint32_t fg = spread(c->col);
     int pen = c->p[0] * 8, fy = c->p[1] & 7, base = c->p[1] >> 3;
     unsigned prev = 0;
     for (const char *s = c->s; *s;) {
         unsigned cp = next_cp(&s);
-        const glyph_t *g = glyph(f, cp);
+        const glyph_t *g = find(f, cp, &px);
         if (!g) continue;
         if (prev) pen += kern(f, prev, cp);
         prev = cp;
@@ -206,12 +228,14 @@ static void paint_text(uint16_t *fb, const cmd_t *c, rect_t r) {
 // ---------- pictures. No image files: a coarse map of brightness, one value every four pixels, is drawn out smoothly.
 // The panel knows 32 steps per colour, so the steps between are mixed with a fine dot pattern
 #define GRID 121
+#define HALO0 39601  // 199 squared
+#define HALO1 52441  // 229 squared
 static const uint8_t BAYER[64] = {0, 32, 8, 40, 2, 34, 10, 42, 48, 16, 56, 24, 50, 18, 58, 26, 12, 44, 4, 36, 14, 46, 6, 38, 60, 28, 52, 20, 62, 30, 54, 22, 3, 35, 11, 43, 1, 33, 9, 41, 51, 19, 59, 27, 49, 17, 57, 25, 15, 47, 7, 39, 13, 45, 5, 37, 63, 31, 55, 23, 61, 29, 53, 21};
 static uint8_t (*s_map)[GRID][GRID];  // three moments of the flag, then the light of the lamps. Twice the brightness
 typedef struct { int16_t u, h; uint8_t light; } spot_t;  // where a point of the map lies on the cloth, in 1/4096, and how much light falls there
 static spot_t (*s_spot)[GRID];
 static float s_sin[1025], s_fold[129], s_shine[257], s_asin[129];
-static uint8_t s_led[6][6];
+static uint8_t s_led[6][6], s_halo[512], s_track[512];  // light and dark ring by squared distance from the middle
 static int s_flag[3], s_rows[3], s_lit;
 static float step3(float a, float b, float x) { float t = (x - a) / (b - a); t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); }
 static float bell(float x, float w) { x /= w; return expf(-x * x); }
@@ -231,6 +255,11 @@ static bool pictures(void) {
     for (int i = 0; i <= 256; i++) {  // what the polished cup mirrors, all around
         float a = (i - 128) / 64.0f;
         s_shine[i] = 0.07f + 0.95f * bell(a + 0.92f, 0.17f) + 0.30f * bell(a + 0.42f, 0.10f) + 0.42f * bell(a - 1.18f, 0.13f) + 0.10f * bell(a - 0.3f, 0.5f);
+    }
+    for (int i = 0; i < 512; i++) {
+        float d = fabsf(sqrtf(HALO0 + i * 32 + 16) - 214), a = fmaxf(0, fminf(1, 3.5f - d)), b = 0.34f * expf(-d * d / 60) + 0.10f * fmaxf(0, 1 - d / 15);
+        s_halo[i] = (uint8_t)(255 * fmaxf(a, b));
+        s_track[i] = (uint8_t)(255 * fmaxf(0, fminf(1, 2 - d)));
     }
     for (int y = 0; y < 6; y++) for (int x = 0; x < 6; x++) s_led[y][x] = (uint8_t)(255 * step3(3.3f, 1.2f, sqrtf((x - 3) * (x - 3) + (y - 3) * (y - 3))));
     for (int i = 0; i < 3; i++) s_flag[i] = -1;
@@ -285,6 +314,19 @@ void gfx_flag(int64_t ms, float a) {
     }
     s_alpha = was;
 }
+// Two pieces per band, left and right of the middle, so that only the ring itself is painted
+void gfx_halo(float on) {
+    for (int y = 0; y < SCR; y += 32) {
+        float nr = y < 240 ? 208 - y : y - 240, fr = y < 240 ? 240 - y : y - 208;
+        nr = fmaxf(0, nr);
+        if (nr >= 229) continue;
+        float o = sqrtf(229 * 229 - nr * nr), i = fr < 199 ? sqrtf(199 * 199 - fr * fr) : 0;
+        for (int k = 0; k < (i > 0 ? 2 : 1); k++) {
+            cmd_t *c = i > 0 ? k ? add(HALO, 0, 240 + i, y, 240 + o, y + 32) : add(HALO, 0, 240 - o, y, 240 - i, y + 32) : add(HALO, 0, 240 - o, y, 240 + o, y + 32);
+            if (c) c->p[0] = (int16_t)(on * 256 + 0.5f);
+        }
+    }
+}
 #define LAMP_X(i) (96 + (i) / 2 * 72)
 #define LAMP_Y(i) (230 + (i) % 2 * 68)
 void gfx_glow(int n) {
@@ -338,6 +380,34 @@ static void paint_map(uint16_t *fb, const cmd_t *c, rect_t r) {
         }
     }
 }
+static int isqrt(int v) { return v <= 0 ? 0 : (int)sqrtf(v); }
+static void paint_halo(uint16_t *fb, const cmd_t *c, rect_t r) {
+    // the colour at each distance, already with the four mixes the dot pattern can make of it. Worked out once per picture
+    static uint16_t mixed[512][4];
+    static int made = -1;
+    if (made != c->p[0]) {
+        made = c->p[0];
+        for (int i = 0; i < 512; i++) for (int k = 0; k < 4; k++) {
+            int v = s_halo[i] * made >> 8, t = s_track[i] * 29 / 255, e = k * 16 + 8;  // yellow light, or at least the dark ring
+            int R = v > t ? v : t, G = v * 212 / 255 > t ? v * 212 / 255 : t, B = t * (255 - v) / 255;
+            R = (R * 8 + e) >> 6; G = (G * 16 + e) >> 6; B = (B * 8 + e) >> 6;
+            mixed[i][k] = (uint16_t)((R > 31 ? 31 : R) << 11 | (G > 63 ? 63 : G) << 5 | (B > 31 ? 31 : B));
+        }
+    }
+    for (int y = r.y0; y < r.y1; y++) {
+        const uint8_t *d = &BAYER[(y & 7) * 8];
+        uint16_t *o = &fb[y * SCR];
+        int dy = (y - 240) * (y - 240), out = isqrt(HALO1 - dy), in = isqrt(HALO0 - dy);
+        if (dy >= HALO1) continue;
+        for (int k = 0; k < 2; k++) {  // left piece, right piece
+            int a = k ? 240 + (in ? in + 1 : 0) : 240 - out, b = k ? 240 + out + 1 : 240 - in;
+            if (a < r.x0) a = r.x0;
+            if (b > r.x1) b = r.x1;
+            int q = (a - 240) * (a - 240) + dy - HALO0, step = 2 * (a - 240) + 1;
+            for (int x = a; x < b; x++, q += step, step += 2) if (q >= 0) o[x] = mixed[q >> 5][d[x & 7] >> 4];
+        }
+    }
+}
 static void paint_lamp(uint16_t *fb, const cmd_t *c, rect_t r) {  // a field of small LEDs, as on the real thing
     for (int y = r.y0; y < r.y1; y++) for (int x = r.x0; x < r.x1; x++) {
         int dx = x - c->p[0], dy = y - c->p[1], d2 = dx * dx + dy * dy;
@@ -384,6 +454,7 @@ static void paint(uint16_t *fb, const cmd_t *c, rect_t r) {
     if (r.x0 >= r.x1 || r.y0 >= r.y1) return;
     if (c->type == TEXT) { paint_text(fb, c, r); return; }
     if (c->type == CLOTH || c->type == GLOW) { paint_map(fb, c, r); return; }
+    if (c->type == HALO) { paint_halo(fb, c, r); return; }
     if (c->type == LAMP) { paint_lamp(fb, c, r); return; }
     if (c->type == CUP) { paint_cup(fb, c, r); return; }
     uint32_t fg = spread(c->col);
@@ -495,7 +566,7 @@ int gfx_flush(int b, uint16_t *fb) {
         for (int j = 0; j < s_old[b].n; j++)
             if (!kept[j]) dirty((rect_t){s_old[b].c[j].x0, s_old[b].c[j].y0, s_old[b].c[j].x1, s_old[b].c[j].y1});
     }
-    int total = 0, all = 0;
+    int total = 0, all = 0, due = 0;
     for (int k = 0; k < s_nr; k++) all += area(s_r[k]);
     for (int k = 0; k < s_nr; k++)
         for (int y = s_r[k].y0; y < s_r[k].y1; y += 16) {  // strips keep the work in the cache
@@ -503,7 +574,8 @@ int gfx_flush(int b, uint16_t *fb) {
             for (int j = r.y0; j < r.y1; j++) memset(&fb[j * SCR + r.x0], 0, (r.x1 - r.x0) * 2);
             for (int i = 0; i < s_n; i++) paint(fb, &s_now[i], r);
             total += area(r);
-            if (gfx_breathe && all > 40000) gfx_breathe();
+            due += area(r);
+            if (gfx_breathe && all > 40000 && due > 7680) { gfx_breathe(); due = 0; }  // leaves the memory to the display for a moment
         }
     s_old[b].n = s_n;
     s_old[b].valid = true;

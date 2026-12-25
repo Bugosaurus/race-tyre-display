@@ -111,14 +111,14 @@ static void check_zones(void) {
 }
 int main(int c, char **v) {
     setvbuf(stdout, NULL, _IOLBF, 0);
-    assert(c > 3);
+    assert(c > 4);
     check_zones();
     set_defaults(&SET); SET.ready = 1;
-    size_t n, jn, sn;
-    char *font = load(v[1], &n), *json = load(v[2], &jn), *text = load(v[3], &sn);
+    size_t n, jn, sn, mn;
+    char *font = load(v[1], &n), *json = load(v[2], &jn), *text = load(v[3], &sn), *more = load(v[4], &mn);
     assert(season_index(&season, text, sn) > 0);
     printf("%d races, the last one is %s\n", season.n, season.r[season.n - 1].name);
-    assert(gfx_init((uint8_t *)font, n) && race_parse(&race, json, jn));
+    assert(gfx_init((uint8_t *)font, n) && gfx_more((uint8_t *)more, mn) && race_parse(&race, json, jn));
     assert(race.ncar == 22 && race.nev == 14 && race.nresult == 22 && race.nfinish == 19 && race.ntop == 25);
     now = days_from_civil(2026, 12, 24) * 86400000LL + 13 * 3600000LL;
     app_init(&race, &season, up);
@@ -241,7 +241,7 @@ int main(int c, char **v) {
     nnets = 4;
     int cuts = 0;
     for (int l = 0; l < L_COUNT; l++) {
-        SET.lang = l; ui_cut = 0;
+        SET.lang = l; ui_cut = 0; gfx_missing = 0;
         char nm[24];
         app_init(&race, &season, up);
         for (int p = 0; p < P_PAGES; p++) { app_show(p, up); if (p == P_REPLAY) { for (int e = 0; e < race.nev; e++) { app_seek(race.ev[e].t / (float)race.t_end + 0.0005f); run(1500, 0); } } else run(22000, 0); snprintf(nm, sizeof nm, "l%d_%d", l, p); save(nm); }
@@ -265,7 +265,8 @@ int main(int c, char **v) {
         upd = UPD_NONE;
         SET.ready = 0; app_init(&race, &season, up); run(100, 0);
         have[0] = 0; tap(240, 410); run(2000, 0); strcpy(have, "Home"); run(100, 0); tap(240, 410); run(100, 0); tap(240, 410); run(100, 0); assert(!SET.ready); tap(240, 410); assert(SET.ready);
-        cuts += ui_cut;
+        cuts += ui_cut + gfx_missing;
+        if (gfx_missing) printf("letters missing or cut: %d\n", gfx_missing);
         printf("%s: %d texts cut%s%s\n", TEXT[l][T_name], ui_cut, ui_cut ? ", last: " : "", ui_cut ? ui_cut_last : "");
     }
     assert(!cuts); nnets = 5;

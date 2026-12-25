@@ -17,6 +17,7 @@
 
 static const char *TAG = "tyre";
 extern const uint8_t font_start[] asm("_binary_font_bin_start"), font_end[] asm("_binary_font_bin_end");
+extern const uint8_t more_start[] asm("_binary_font_more_bin_start"), more_end[] asm("_binary_font_more_bin_end");
 extern const char season_start[] asm("_binary_season_jsonl_start"), season_end[] asm("_binary_season_jsonl_end");
 extern const char demo_start[] asm("_binary_demo_json_start"), demo_end[] asm("_binary_demo_json_end");
 static uint16_t *s_fb[2];
@@ -55,15 +56,15 @@ static data_t *load_data(void) {
     ESP_LOGI(TAG, "data: %s, %d races of the season", d->race.last.name, d->season.n);
     return d;
 }
+static const uint8_t *aligned(const uint8_t *from, const uint8_t *to) {  // the font tables are read as whole numbers, so they must start on a multiple of four
+    if (!((uintptr_t)from & 3)) return from;
+    uint8_t *copy = heap_caps_malloc(to - from, MALLOC_CAP_SPIRAM);
+    return copy ? memcpy(copy, from, to - from) : from;
+}
 static void render(void *arg) {
     data_t *data = load_data();
-    size_t flen = font_end - font_start;
-    const uint8_t *font = font_start;
-    if ((uintptr_t)font & 3) {  // the font tables are read as whole numbers, so they must start on a multiple of four
-        uint8_t *copy = heap_caps_malloc(flen, MALLOC_CAP_SPIRAM);
-        if (copy) font = memcpy(copy, font_start, flen);
-    }
-    if (!data || !gfx_init(font, flen)) {
+    const uint8_t *font = aligned(font_start, font_end), *more = aligned(more_start, more_end);
+    if (!data || !gfx_init(font, font_end - font_start) || !gfx_more(more, more_end - more_start)) {
         ESP_LOGE(TAG, "font or data file not readable");
         vTaskDelete(NULL);
     }

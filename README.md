@@ -4,7 +4,7 @@ A round touch display in a 3D printed race tyre. It counts down to the next Form
 
 ![The display](docs/pages.png)
 
-**Status: v0.7.1, early test version.** It builds and passes its tests on a PC, and the install page works. Wi-Fi, clock, updates and data fetching have not been tried on a board yet. The housing is still being tested. The files to print it will be on MakerWorld, this repository holds the software.
+**Status: v0.8, early test version.** It runs on a real board. Updates over the air have not been tried yet. The housing is still being tested. The files to print it will be on MakerWorld, this repository holds the software.
 
 ## What you need
 
@@ -35,6 +35,6 @@ The replay is worked out from lap times. The order at the end of every lap comes
 ## Data and licences
 
 - Race data: [Jolpica F1 API](https://jolpi.ca), [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), modified. Everything in `data/` and the race files in `firmware/assets/` stay under this licence: name the source, no commercial use, share alike.
-- Font: Barlow Condensed, SIL Open Font License 1.1, see `firmware/assets/BarlowCondensed-LICENSE.txt`.
+- Fonts, each with its licence in `firmware/assets/`: Barlow Condensed (SIL Open Font License 1.1), Noto Sans CJK for Japanese and Chinese (SIL Open Font License 1.1), DejaVu Sans Condensed for Arabic (Bitstream Vera and DejaVu licence).
 
 Unofficial fan project. Not associated with Formula 1, the FIA, any team or tyre maker.

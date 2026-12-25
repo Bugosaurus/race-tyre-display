@@ -21,7 +21,7 @@ jobs:
       - id: v
         run: echo "version=$(cat firmware/version.txt)" >> $GITHUB_OUTPUT
       - name: Test the pages on the PC
-        run: gcc -std=gnu11 -O2 -g -fsanitize=address,undefined -fno-sanitize-recover -Wall -Wextra '-DVERSION="v${{ steps.v.outputs.version }}"' -o /tmp/t firmware/host/test.c firmware/main/{gfx,race,app,menu,ui,tz}.c -lm && cd /tmp && ./t $GITHUB_WORKSPACE/firmware/assets/font.bin $GITHUB_WORKSPACE/firmware/assets/demo.json $GITHUB_WORKSPACE/firmware/assets/season.jsonl
+        run: gcc -std=gnu11 -O2 -g -fsanitize=address,undefined -fno-sanitize-recover -Wall -Wextra '-DVERSION="v${{ steps.v.outputs.version }}"' -o /tmp/t firmware/host/test.c firmware/main/{gfx,race,app,menu,ui,tz}.c -lm && cd /tmp && ./t $GITHUB_WORKSPACE/firmware/assets/font.bin $GITHUB_WORKSPACE/firmware/assets/demo.json $GITHUB_WORKSPACE/firmware/assets/season.jsonl $GITHUB_WORKSPACE/firmware/assets/font_more.bin
       - uses: espressif/esp-idf-ci-action@v1
         with:
           esp_idf_version: v5.3.2

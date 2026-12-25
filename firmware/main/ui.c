@@ -81,6 +81,10 @@ static void shorten(char *a, int cap, const char *s, int w, int size, float max)
     ui_cut++;
     snprintf(ui_cut_last, sizeof ui_cut_last, "%.60s", s);
 }
+static bool strchr_utf(const char *set, const char *c) {  // is the character at c, three bytes long, one of these?
+    for (; *set; set += 3) if (!strncmp(set, c, 3)) return true;
+    return false;
+}
 void txt(const char *s, float x, float y, int step, uint16_t col, int w, align_t al) {
     float max = hypotf(x - C, y - C) < ui_safe ? room(x, y, al) : 1e9f;
     if (gfx_text_width(w, SCALE[step], s) <= max) { gfx_text(w, SCALE[step], x, y, al, s, col); return; }
@@ -89,14 +93,19 @@ void txt(const char *s, float x, float y, int step, uint16_t col, int w, align_t
     char a[64], best[64] = "";
     int bestd = 999, cut = 0, n = (int)strlen(s), size = SCALE[step];
     for (int i = 1; i < n - 1 && i < 60; i++) {
-        if (s[i] != ' ') continue;
-        int e = i;
+        // Japanese and Chinese have no spaces: there a line may end between two characters, but not before a small one or a mark
+        bool cjk = ((unsigned char)s[i] & 0xC0) != 0x80 && (unsigned char)s[i] >= 0xE3 && (unsigned char)s[i - 1] >= 0x80 && !strchr_utf("ーっゃゅょッャュョァィェォ：？、。", s + i) && SET.lang != L_ar;
+        if (s[i] != ' ' && !cjk) continue;
+        int e = i, next = cjk ? i : i + 1;
         if (s[e - 1] == ',') e--;
         if (e > 2 && !memcmp(s + e - 2, "·", 2)) e -= 3;  // no dot at the end of the first line
         memcpy(a, s, e); a[e] = 0;
         float m = fminf(room(x, y - size * 0.55f, al), room(x, y + size * 0.55f, al));
         int d = i > n - i ? 2 * i - n : n - 2 * i;
-        if (d < bestd && gfx_text_width(w, size, a) <= m && gfx_text_width(w, size, s + i + 1) <= m) { bestd = d; cut = i + 1; strcpy(best, a); }
+        if (d < bestd && gfx_text_width(w, size, a) <= m && gfx_text_width(w, size, s + next) <= m) { bestd = d; cut = next; strcpy(best, a); }
+    }
+    if (cut && SET.lang == L_ar) {  // words stand as they are seen, so what is read first is on the right: it goes on the first line
+        gfx_text(w, size, x, y - size * 0.55f, al, s + cut, col); gfx_text(w, size, x, y + size * 0.55f, al, best, col); return;
     }
     if (cut) { gfx_text(w, size, x, y - size * 0.55f, al, best, col); gfx_text(w, size, x, y + size * 0.55f, al, s + cut, col); return; }
     while (step > 0 && gfx_text_width(w, SCALE[step], s) > max) step--;
@@ -137,5 +146,6 @@ void ui_time(char *b, int cap, int64_t utc) {
 }
 void ui_date(char *b, int cap, int y, int m, int d) {
     char sep = SET.lang == L_de || SET.lang == L_pl || SET.lang == L_tr ? '.' : SET.lang == L_nl ? '-' : '/';
+    if (SET.lang == L_ja || SET.lang == L_zh) { snprintf(b, cap, "%04d/%02d/%02d", y, m, d); return; }
     snprintf(b, cap, "%02d%c%02d%c%04d", d, sep, m, sep, y);
 }

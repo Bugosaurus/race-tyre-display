@@ -8,6 +8,8 @@
 #define RGB(r, g, b) ((uint16_t)((((r) & 0xF8) << 8) | (((g) & 0xFC) << 3) | ((b) >> 3)))
 typedef enum { LEFT, CENTER, RIGHT } align_t;
 bool gfx_init(const uint8_t *font_file, uint32_t len);
+bool gfx_more(const uint8_t *font_file, uint32_t len);  // further letters, asked when the first file does not have one
+extern int gfx_missing;                                 // letters no file has and texts cut off, for the test
 void gfx_begin(void);
 void gfx_alpha(float a);  // 0..1, for everything that follows
 void gfx_disc(float x, float y, float r, uint16_t col);
@@ -17,6 +19,7 @@ void gfx_box(float x, float y, float w, float h, float r, uint16_t col);        
 void gfx_tri(float x0, float y0, float x1, float y1, float x2, float y2, uint16_t col);
 // Pictures worked out on the device. They cover what is below, so they come first
 void gfx_flag(int64_t ms, float a);              // chequered flag in slow wind, dark in the middle
+void gfx_halo(float on);                         // the ring in yellow with its light around it, 0 to 1
 void gfx_glow(int n);                            // red light of the first n columns of start lights
 void gfx_lamp(int i, bool on);                   // one of the ten start lights: column i / 2, upper or lower
 void gfx_cup(float x, float y, float turn);      // the trophy, 97 high, x is its middle. turn moves the lights on it
